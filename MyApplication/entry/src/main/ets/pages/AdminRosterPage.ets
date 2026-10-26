@@ -1,0 +1,195 @@
+import { NetworkService, RosterItem } from '../utils/NetworkService';
+import { PageHeader } from './PageHeader';
+
+/**
+ * 名册维护。管理员工作台点「名册维护」进来。
+ * 这份名单是整个预约链路的源头——访客预约时能选到谁，完全由它决定。
+ */
+@Entry
+@Component
+struct AdminRosterPage {
+  @State roster: RosterItem[] = [];
+  /** 筛选：空串表示看全部楼栋 */
+  @State filter: string = '';
+  /** 筛选下拉的选项：从名册里已有的楼栋去重，在 load 里算好 */
+  @State buildingOptions: SelectOption[] = [{ value: '全部楼栋' }];
+
+  @State adding: boolean = false;
+  @State newCode: string = '';
+  @State newName: string = '';
+  @State newBuilding: string = '';
+  @State newRoom: string = '';
+
+  async aboutToAppear() {
+    await this.load();
+  }
+
+  onPageShow() {
+    this.load();
+  }
+
+  async load() {
+    const res = await NetworkService.getAllRoster();
+    this.roster = res.ok && res.data ? res.data : [];
+
+    const opts: SelectOption[] = [{ value: '全部楼栋' }];
+    const seen: string[] = [];
+    this.roster.forEach((r: RosterItem) => {
+      if (r.building && seen.indexOf(r.building) < 0) {
+        seen.push(r.building);
+        const opt: SelectOption = { value: r.building };
+        opts.push(opt);
+      }
+    });
+    this.buildingOptions = opts;
+  }
+
+  shown(): RosterItem[] {
+    if (!this.filter) {
+      return this.roster;
+    }
+    return this.roster.filter((r: RosterItem) => r.building === this.filter);
+  }
+
+  registeredCount(): number {
+    let n = 0;
+    this.roster.forEach((r: RosterItem) => {
+      if (r.registered) {
+        n++;
+      }
+    });
+    return n;
+  }
+
+  async add() {
+    if (!this.newCode || !this.newName) {
+      this.getUIContext().showAlertDialog({ message: '编号和姓名必填' });
+      return;
+    }
+    const res = await NetworkService.createRoster(
+      this.newCode, this.newName, 'STUDENT', this.newBuilding, this.newRoom);
+    this.getUIContext().showAlertDialog({ message: res.ok ? '已添加到名册' : res.message });
+    if (res.ok) {
+      this.newCode = '';
+      this.newName = '';
+      this.newRoom = '';
+      this.adding = false;
+      await this.load();
+    }
+  }
+
+  async remove(item: RosterItem) {
+    const res = await NetworkService.deleteRoster(item.id);
+    this.getUIContext().showAlertDialog({ message: res.ok ? '已删除' : res.message });
+    await this.load();
+  }
+
+  build() {
+    Column() {
+      PageHeader({ title: '名册维护' })
+
+      Scroll() {
+        Column({ space: 16 }) {
+          Column({ space: 12 }) {
+            Row() {
+              Text('共 ' + this.roster.length + ' 人')
+                .fontSize(15).fontWeight(FontWeight.Bold).fontColor('#18181A')
+              Text('已注册 ' + this.registeredCount() + ' 人')
+                .fontSize(13).fontColor('#8E8E93')
+            }
+            .width('100%').justifyContent(FlexAlign.SpaceBetween)
+
+            Select(this.buildingOptions)
+              .value(this.filter || '全部楼栋')
+              .width('100%')
+              .onSelect((index: number, value: string) => {
+                this.filter = index === 0 ? '' : value;
+              })
+          }
+          .width('100%').padding(18).backgroundColor(Color.White).borderRadius(16)
+          .alignItems(HorizontalAlign.Start)
+
+          if (this.adding) {
+            Column({ space: 12 }) {
+              Text('添加人员').fontSize(15).fontWeight(FontWeight.Bold).width('100%')
+              TextInput({ placeholder: '学号 / 工号（注册时的账号就是它）', text: this.newCode })
+                .onChange((v: string) => this.newCode = v).backgroundColor('#F7F7F7')
+              TextInput({ placeholder: '姓名', text: this.newName })
+                .onChange((v: string) => this.newName = v).backgroundColor('#F7F7F7')
+              Row({ space: 12 }) {
+                TextInput({ placeholder: '楼栋，例如 A栋', text: this.newBuilding })
+                  .onChange((v: string) => this.newBuilding = v)
+                  .backgroundColor('#F7F7F7').layoutWeight(1)
+                TextInput({ placeholder: '房间号', text: this.newRoom })
+                  .onChange((v: string) => this.newRoom = v)
+                  .backgroundColor('#F7F7F7').layoutWeight(1)
+              }
+              .width('100%')
+
+              Text('加进来只是占个位置，本人还得用这个编号注册账号，访客才投递得到他。')
+                .fontSize(12).fontColor('#8E8E93').width('100%')
+
+              Row({ space: 12 }) {
+                Button('添加').fontSize(14).height(40).layoutWeight(1)
+                  .onClick(() => this.add())
+                Button('取消').fontSize(14).height(40).layoutWeight(1)
+                  .backgroundColor('#F1F3F5').fontColor('#5E5E66')
+                  .onClick(() => this.adding = false)
+              }
+              .width('100%')
+            }
+            .width('100%').padding(18).backgroundColor(Color.White).borderRadius(16)
+            .alignItems(HorizontalAlign.Start)
+          } else {
+            Button('添加人员')
+              .width('100%').height(44)
+              .onClick(() => this.adding = true)
+          }
+
+          if (this.shown().length === 0) {
+            Column({ space: 12 }) {
+              SymbolGlyph($r('sys.symbol.person')).fontSize(50).fontColor(['#D1D1D6'])
+              Text('名册里还没有人').fontColor('#8E8E93')
+            }
+            .width('100%').padding(40)
+          } else {
+            ForEach(this.shown(), (item: RosterItem) => {
+              Column({ space: 8 }) {
+                Row() {
+                  Row({ space: 8 }) {
+                    Text(item.name || '未命名')
+                      .fontSize(16).fontWeight(FontWeight.Bold).fontColor('#18181A')
+                    Text(item.type === 'STAFF' ? '教职工' : '学生')
+                      .fontSize(11)
+                      .padding({ left: 8, right: 8, top: 2, bottom: 2 })
+                      .borderRadius(8).backgroundColor('#EAF3FF').fontColor('#007DFF')
+                  }
+                  Text(item.registered ? '已注册' : '未注册')
+                    .fontSize(12).fontColor(item.registered ? '#00B578' : '#FF9500')
+                }
+                .width('100%').justifyContent(FlexAlign.SpaceBetween)
+
+                Text('编号 ' + (item.code || '-') + '　'
+                  + (item.building || '未分配') + ' ' + (item.room || ''))
+                  .fontSize(13).fontColor('#5E5E66').width('100%')
+
+                // 已注册的人不给删——账号还在，删了名册会对不上（后端也会拦）
+                if (!item.registered) {
+                  Button('移出名册')
+                    .fontSize(12).height(32).width('100%')
+                    .backgroundColor('#FFEBEE').fontColor('#D32F2F')
+                    .onClick(() => this.remove(item))
+                }
+              }
+              .width('100%').padding(16).backgroundColor(Color.White).borderRadius(16)
+              .alignItems(HorizontalAlign.Start)
+            })
+          }
+        }
+        .width('92%').padding({ top: 16, bottom: 40 })
+      }
+      .width('100%').layoutWeight(1).align(Alignment.Top)
+    }
+    .width('100%').height('100%').backgroundColor('#F7F9FA')
+  }
+}

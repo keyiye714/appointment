@@ -1,0 +1,29 @@
+# ==================== 鸿蒙客户端 (ArkTS) ====================
+# 构建产物与 IDE 缓存，体积大且可重新生成
+MyApplication/**/build/
+MyApplication/**/oh_modules/
+MyApplication/.hvigor/
+MyApplication/.idea/
+MyApplication/.cxx/
+MyApplication/.preview/
+MyApplication/local.properties
+MyApplication/.clangd
+MyApplication/.clang-format
+
+# ==================== 后端 (Maven) ====================
+visitor-system/**/target/
+
+# ==================== 调试产物 ====================
+# uitest dumpLayout 导出的界面快照，根目录那一堆 a.json … w3.json
+/*.json
+# TOTP 动态码密钥导出（含真实 secret，别提交）
+sec.txt
+# e2e 跑完的输出，重跑就会变
+e2e_result.txt
+# 源码压缩包，内容与上面的目录重复
+*.zip
+
+# ==================== 通用 ====================
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,206 @@
+import { NetworkService } from '../utils/NetworkService';
+import { Appointment } from '../models/Appointment';
+import { PageHeader } from './PageHeader';
+import { statusText, statusColor } from '../utils/AppointmentStatus';
+
+/**
+ * 全部预约 + 通行凭证发放。管理员工作台点「全部预约」进来。
+ * 规格把「通行凭证发放」算作管理员职责：访客手机没电、扫码扫不出来的时候，
+ * 得由管理员在后台把动态码调出来念给门卫。所以这里也能出示通行码。
+ */
+@Entry
+@Component
+struct AdminAppointmentsPage {
+  @State list: Appointment[] = [];
+  @State loading: boolean = true;
+  /** 空串 = 全部状态 */
+  @State statusFilter: string = '';
+
+  /** 正在展示动态码的预约 id，0 表示没在展示 */
+  @State credentialFor: number = 0;
+  @State credentialCode: string = '';
+  @State credentialLeft: number = 0;
+  @State credentialQr: string = '';
+  private timerId: number = -1;
+
+  private filters: string[] = ['', 'PENDING_HOST', 'PENDING_ADMIN', 'APPROVED', 'INSIDE', 'FINISHED'];
+
+  async aboutToAppear() {
+    await this.load();
+  }
+
+  aboutToDisappear() {
+    this.stopTimer();
+  }
+
+  async load() {
+    const res = await NetworkService.getAllAppointments(this.statusFilter);
+    this.list = res.ok && res.data ? res.data : [];
+    this.loading = false;
+  }
+
+  async switchFilter(status: string) {
+    this.statusFilter = status;
+    this.closeCredential();
+    await this.load();
+  }
+
+  // ---------- 动态通行码 ----------
+
+  async showCredential(id: number) {
+    const res = await NetworkService.getCredential(id);
+    if (!res.ok || !res.data) {
+      this.getUIContext().showAlertDialog({ message: res.message });
+      return;
+    }
+    this.credentialFor = id;
+    this.credentialCode = res.data.code;
+    this.credentialLeft = res.data.secondsLeft;
+    this.credentialQr = await NetworkService.getCredentialQrcode(id);
+    this.startTimer();
+  }
+
+  startTimer() {
+    this.stopTimer();
+    this.timerId = setInterval(() => {
+      if (this.credentialFor === 0) {
+        return;
+      }
+      this.credentialLeft--;
+      if (this.credentialLeft <= 0) {
+        this.refreshCredential();
+      }
+    }, 1000);
+  }
+
+  async refreshCredential() {
+    const res = await NetworkService.getCredential(this.credentialFor);
+    if (res.ok && res.data) {
+      this.credentialCode = res.data.code;
+      this.credentialLeft = res.data.secondsLeft;
+      this.credentialQr = await NetworkService.getCredentialQrcode(this.credentialFor);
+    }
+  }
+
+  stopTimer() {
+    if (this.timerId !== -1) {
+      clearInterval(this.timerId);
+      this.timerId = -1;
+    }
+  }
+
+  closeCredential() {
+    this.stopTimer();
+    this.credentialFor = 0;
+    this.credentialQr = '';
+  }
+
+  /** 「已通过」和「在校内」才发得出码，其它状态后端也不给 */
+  canIssue(status: string | undefined): boolean {
+    return status === 'APPROVED' || status === 'INSIDE';
+  }
+
+  build() {
+    Column() {
+      PageHeader({ title: '全部预约' })
+
+      Scroll() {
+        Column({ space: 16 }) {
+          // ---------- 状态筛选 ----------
+          Scroll() {
+            Row({ space: 8 }) {
+              ForEach(this.filters, (f: string) => {
+                Text(f ? statusText(f) : '全部')
+                  .fontSize(13)
+                  .padding({ left: 14, right: 14, top: 7, bottom: 7 })
+                  .borderRadius(16)
+                  .backgroundColor(this.statusFilter === f ? '#007DFF' : Color.White)
+                  .fontColor(this.statusFilter === f ? Color.White : '#5E5E66')
+                  .onClick(() => this.switchFilter(f))
+              }, (f: string) => f ? f : 'all')
+            }
+          }
+          .scrollable(ScrollDirection.Horizontal)
+          .width('100%')
+
+          Text('共 ' + this.list.length + ' 条。点「出示通行码」可以把动态码调出来念给门卫——'
+            + '访客手机没电时用得上。')
+            .fontSize(12).fontColor('#8E8E93').width('100%')
+
+          if (this.loading) {
+            Text('加载中...').fontSize(14).fontColor('#8E8E93').padding(30)
+          } else if (this.list.length === 0) {
+            Column({ space: 12 }) {
+              SymbolGlyph($r('sys.symbol.doc_text')).fontSize(50).fontColor(['#D1D1D6'])
+              Text('该状态下没有预约单').fontColor('#8E8E93')
+            }
+            .width('100%').padding(40)
+          } else {
+            ForEach(this.list, (item: Appointment) => {
+              Column({ space: 10 }) {
+                Row() {
+                  Text(item.visitorName || '未知访客')
+                    .fontSize(16).fontWeight(FontWeight.Bold).fontColor('#18181A')
+                  Text(statusText(item.status))
+                    .fontSize(12)
+                    .padding({ left: 10, right: 10, top: 3, bottom: 3 })
+                    .borderRadius(12).backgroundColor('#F1F3F5')
+                    .fontColor(statusColor(item.status))
+                }
+                .width('100%').justifyContent(FlexAlign.SpaceBetween)
+
+                Text('受访人：' + (item.hostName || '-') + '（' + (item.dormBuilding || '')
+                  + ' ' + (item.dormRoom || '') + '）')
+                  .fontSize(13).fontColor('#5E5E66').width('100%')
+                Text('来访时间：' + (item.visitDate || '') + ' ' + (item.visitTimeStart || '')
+                  + ' - ' + (item.visitTimeEnd || ''))
+                  .fontSize(13).fontColor('#5E5E66').width('100%')
+                Text('来访事由：' + (item.visitReason || '无'))
+                  .fontSize(13).fontColor('#5E5E66').width('100%')
+                Text('访客手机号：' + (item.visitorPhone || '-'))
+                  .fontSize(12).fontColor('#8E8E93').width('100%')
+
+                if (item.rejectReason) {
+                  Text('拒绝理由：' + item.rejectReason)
+                    .fontSize(13).fontColor('#D32F2F').width('100%')
+                }
+
+                if (this.canIssue(item.status)) {
+                  Divider().color('#F1F3F5')
+                  if (this.credentialFor === item.id) {
+                    Column({ space: 6 }) {
+                      Text('动态通行码').fontSize(13).fontColor('#8E8E93')
+                      Text(this.credentialCode)
+                        .fontSize(40).fontWeight(FontWeight.Bold)
+                        .fontColor('#007DFF').letterSpacing(6)
+                      Text(this.credentialLeft + ' 秒后自动刷新')
+                        .fontSize(12).fontColor('#8E8E93')
+                      if (this.credentialQr) {
+                        Image(this.credentialQr).width(180).height(180).margin({ top: 6 })
+                      }
+                      Button('收起')
+                        .fontSize(12).height(32).backgroundColor('#F1F3F5').fontColor('#5E5E66')
+                        .onClick(() => this.closeCredential())
+                    }
+                    .width('100%').padding(14).backgroundColor('#F0F6FF').borderRadius(12)
+                  } else {
+                    Button('出示通行码')
+                      .width('100%').height(40).fontSize(14)
+                      .backgroundColor('#007DFF')
+                      .onClick(() => this.showCredential(item.id || 0))
+                  }
+                }
+              }
+              .width('100%').padding(16).backgroundColor(Color.White).borderRadius(16)
+              .alignItems(HorizontalAlign.Start)
+              .shadow({ radius: 6, color: '#0A000000', offsetX: 0, offsetY: 2 })
+            }, (item: Appointment) => (item.id || 0).toString() + (item.status || ''))
+          }
+        }
+        .width('92%').padding({ top: 16, bottom: 40 })
+      }
+      .width('100%').layoutWeight(1).align(Alignment.Top)
+    }
+    .width('100%').height('100%').backgroundColor('#F7F9FA')
+  }
+}

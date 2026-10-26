@@ -1,0 +1,18 @@
+{
+  "src": [
+    "pages/LoginPage",
+    "pages/MainPage",
+    "pages/RegisterPage",
+    "pages/LogPage",
+    "pages/AdminApprovalPage",
+    "pages/AdminRosterPage",
+    "pages/AdminAreaPage",
+    "pages/AdminTicketPage",
+    "pages/AdminSystemPage",
+    "pages/AdminStatsPage",
+    "pages/AdminAppointmentsPage",
+    "pages/AdminBlacklistPage",
+    "pages/AdminUserPage",
+    "pages/AdminLogPage"
+  ]
+}

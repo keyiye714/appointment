@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>校园访客管理系统 — 需求说明</title>
+<style>
+  :root{
+    --ink:#1a1d24; --ink-2:#4a5160; --ink-3:#7b8494;
+    --line:#e3e6ec; --bg:#f7f8fa; --card:#fff;
+    --brand:#2f5bd7; --brand-soft:#eef2fd;
+    --warn:#b45309; --warn-soft:#fef6e7;
+    --danger:#c0392b; --danger-soft:#fdeeec;
+    --ok:#1f7a4d; --ok-soft:#eaf6f0;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; padding:48px 24px 80px;
+    background:var(--bg); color:var(--ink);
+    font-family:"Microsoft YaHei","PingFang SC","Hiragino Sans GB","Source Han Sans SC",system-ui,sans-serif;
+    font-size:15px; line-height:1.85;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:860px; margin:0 auto}
+
+  /* ---------- 头部 ---------- */
+  header{
+    background:var(--card); border:1px solid var(--line); border-radius:14px;
+    padding:34px 38px; margin-bottom:26px;
+  }
+  h1{margin:0 0 14px; font-size:27px; letter-spacing:-.3px; line-height:1.4}
+  .lede{
+    margin:0; padding:14px 18px; border-radius:9px;
+    background:var(--brand-soft); color:#1e3a8a; font-size:15px;
+    border-left:3px solid var(--brand);
+  }
+
+  /* ---------- 章节 ---------- */
+  section{
+    background:var(--card); border:1px solid var(--line); border-radius:14px;
+    padding:30px 38px; margin-bottom:22px;
+  }
+  h2{
+    margin:0 0 20px; font-size:20px; letter-spacing:-.2px;
+    padding-bottom:12px; border-bottom:2px solid var(--line);
+  }
+  h2 .num{
+    display:inline-block; min-width:26px; height:26px; line-height:26px;
+    margin-right:10px; padding:0 8px; border-radius:7px;
+    background:var(--brand); color:#fff; font-size:14px; text-align:center;
+    vertical-align:2px;
+  }
+  h3{margin:26px 0 12px; font-size:16px; color:var(--ink-2)}
+  h3:first-of-type{margin-top:6px}
+  p{margin:0 0 12px}
+  strong{color:#111}
+
+  /* ---------- 表格 ---------- */
+  table{
+    width:100%; border-collapse:collapse; margin:14px 0 6px;
+    font-size:14.5px;
+  }
+  th,td{padding:11px 14px; text-align:left; border-bottom:1px solid var(--line); vertical-align:top}
+  th{background:#f2f4f8; font-weight:600; color:var(--ink-2); font-size:13.5px; white-space:nowrap}
+  tbody tr:last-child td{border-bottom:none}
+  tbody tr:hover{background:#fafbfd}
+  td code, p code, li code{
+    background:#f0f2f6; padding:2px 6px; border-radius:4px;
+    font-family:Consolas,"Courier New",monospace; font-size:13px; color:#334
+  }
+
+  /* ---------- 流程 ---------- */
+  .flow{list-style:none; margin:18px 0 6px; padding:0}
+  .flow li{
+    position:relative; padding:0 0 20px 52px;
+  }
+  .flow li::before{           /* 连接线 */
+    content:""; position:absolute; left:17px; top:32px; bottom:0;
+    width:2px; background:var(--line);
+  }
+  .flow li:last-child::before{display:none}
+  .flow .n{                   /* 序号圆点 */
+    position:absolute; left:0; top:4px;
+    width:36px; height:36px; line-height:36px; border-radius:50%;
+    background:var(--brand); color:#fff; text-align:center;
+    font-size:14px; font-weight:600;
+  }
+  .flow .body{padding-top:4px}
+  .flow .t{font-weight:600; display:block; margin-bottom:2px}
+  .flow .d{color:var(--ink-2); font-size:14.5px}
+  .flow .d em{color:var(--ink-3); font-style:normal}
+
+  /* 分支流程配色 */
+  .flow.danger .n{background:var(--danger)}
+  .flow.danger li::before{background:#f3d6d2}
+  .flow.warn .n{background:var(--warn)}
+  .flow.warn li::before{background:#f5e3c4}
+  .flow.ok .n{background:var(--ok)}
+  .flow.ok li::before{background:#cfe8db}
+
+  .branch{
+    margin:30px 0 8px; padding:22px 26px; border-radius:12px;
+    border:1px solid var(--line);
+  }
+  .branch.danger{background:var(--danger-soft); border-color:#f3d6d2}
+  .branch.warn{background:var(--warn-soft); border-color:#f5e3c4}
+  .branch h3{margin:0 0 4px; font-size:16px; color:var(--ink)}
+  .branch .sub{margin:0 0 14px; font-size:13.5px; color:var(--ink-3)}
+  .branch .flow{margin-top:6px}
+  .branch .flow .t{font-size:15px}
+
+  /* ---------- 提示块 ---------- */
+  .note{
+    margin:18px 0 4px; padding:16px 20px; border-radius:10px;
+    background:var(--brand-soft); border-left:3px solid var(--brand);
+    font-size:14.5px; color:#1e3a8a;
+  }
+  .note.warn{background:var(--warn-soft); border-left-color:var(--warn); color:#7c4a03}
+  .note strong{color:inherit}
+
+  /* ---------- 列表 ---------- */
+  ul.plain{margin:10px 0; padding-left:22px}
+  ul.plain li{margin-bottom:6px}
+
+  /* ---------- 页脚 ---------- */
+  footer{
+    text-align:center; color:var(--ink-3); font-size:13px;
+    padding:26px 0 0;
+  }
+
+  /* ---------- 打印 ---------- */
+  @media print{
+    body{background:#fff; padding:0; font-size:12pt}
+    .wrap{max-width:none}
+    section,header{
+      border:none; border-radius:0; padding:0 0 18px;
+      margin-bottom:22px; page-break-inside:avoid;
+    }
+    h2{page-break-after:avoid}
+    .flow li,table,.branch{page-break-inside:avoid}
+    tbody tr:hover{background:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>校园访客管理系统 — 需求说明</h1>
+  <p class="lede">
+    一句话概括：<strong>把"校外人员来学校找人"这件事，从登记本搬到线上，全程可追溯、可管控。</strong>
+  </p>
+</header>
+
+<!-- ================= 一 ================= -->
+<section>
+  <h2><span class="num">一</span>为什么要做这个系统</h2>
+  <p>现在学校宿舍区的访客管理基本靠人工：门卫在本子上登记，打电话找学生确认，走的时候也没人管。问题是：</p>
+  <ul class="plain">
+    <li>学生不知道谁来找自己，人到了楼下才接到电话</li>
+    <li>登记本字迹潦草、查不了、统计不了</li>
+    <li>有人进了校园待多久、走没走，没人清楚</li>
+    <li>出现可疑人员，没有快速上报的渠道</li>
+  </ul>
+  <p style="margin-top:14px"><strong>这个系统要解决的就是这四件事。</strong></p>
+</section>
+
+<!-- ================= 二 ================= -->
+<section>
+  <h2><span class="num">二</span>四种用户</h2>
+  <table>
+    <thead>
+      <tr><th>用户</th><th>是谁</th><th>用系统干什么</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><strong>校外访客</strong></td><td>来找人的外校人员、家长、朋友</td><td>提交预约、拿二维码、看自己的记录</td></tr>
+      <tr><td><strong>受访学生</strong></td><td>被找的在校学生</td><td>收到通知、确认或拒绝、遇到可疑情况报警</td></tr>
+      <tr><td><strong>门卫</strong></td><td>校门口值班的保安</td><td>扫码核验、记录进出、登记异常</td></tr>
+      <tr><td><strong>系统管理员</strong></td><td>宿管中心 / 保卫处老师</td><td>审批预约、管理账号、处理异常、看统计</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ================= 三 ================= -->
+<section>
+  <h2><span class="num">三</span>一次访客的完整过程</h2>
+  <p>举个具体例子：<strong>校外人员张三，要来找住在 A 栋 302 的学生李小红。</strong></p>
+
+  <h3>正常情况</h3>
+  <ol class="flow">
+    <li>
+      <span class="n">1</span>
+      <div class="body">
+        <span class="t">张三注册账号</span>
+        <span class="d">填手机号、身份证号</span>
+      </div>
+    </li>
+    <li>
+      <span class="n">2</span>
+      <div class="body">
+        <span class="t">张三提交预约</span>
+        <span class="d">填自己的姓名电话、要找的人是"李小红"（A栋302）、来访日期、来访时段、来访事由</span>
+      </div>
+    </li>
+    <li>
+      <span class="n">3</span>
+      <div class="body">
+        <span class="t">李小红手机收到通知</span>
+        <span class="d">"张三申请于 X 月 X 日来访，事由：探亲"</span>
+      </div>
+    </li>
+    <li>
+      <span class="n">4</span>
+      <div class="body">
+        <span class="t">李小红点【确认】</span>
+        <span class="d">我认识这个人</span>
+      </div>
+    </li>
+    <li>
+      <span class="n">5</span>
+      <div class="body">
+        <span class="t">管理员审核</span>
+        <span class="d">看到张三是第一次来、没有不良记录 → 点【通过】</span>
+      </div>
+    </li>
+    <li>
+      <span class="n">6</span>
+      <div class="body">
+        <span class="t">张三手机上出现一个二维码</span>
+        <span class="d">每 60 秒自动变一次</span>
+      </div>
+    </li>
+    <li>
+      <span class="n">7</span>
+      <div class="body">
+        <span class="t">张三到校门口，走人工通道，把二维码给门卫扫</span>
+        <span class="d">门卫扫码 → 核验通过 → 系统记录"14:20 进校"</span>
+      </div>
+    </li>
+    <li>
+      <span class="n">8</span>
+      <div class="body">
+        <span class="t">李小红收到通知</span>
+        <span class="d">"您的访客已进校"</span>
+      </div>
+    </li>
+    <li>
+      <span class="n">9</span>
+      <div class="body">
+        <span class="t">17:30，张三还在校园里</span>
+        <span class="d">系统提醒他"距闭校不足 30 分钟，请及时离校"</span>
+      </div>
+    </li>
+    <li>
+      <span class="n">10</span>
+      <div class="body">
+        <span class="t">张三出校门，门卫再扫一次码</span>
+        <span class="d">系统记录"17:45 离校"，这次访问结束</span>
+      </div>
+    </li>
+  </ol>
+
+  <div class="branch danger">
+    <h3>如果李小红不认识这个人</h3>
+    <p class="sub">从第 4 步分叉</p>
+    <ol class="flow danger">
+      <li>
+        <span class="n">4'</span>
+        <div class="body">
+          <span class="t">李小红点【拒绝】</span>
+          <span class="d">选择理由"不认识此人"</span>
+        </div>
+      </li>
+      <li>
+        <span class="n">5'</span>
+        <div class="body">
+          <span class="t">系统自动生成一张【异常工单】交给管理员</span>
+        </div>
+      </li>
+      <li>
+        <span class="n">6'</span>
+        <div class="body">
+          <span class="t">管理员核实情况</span>
+          <span class="d">必要时把这个人加入黑名单</span>
+        </div>
+      </li>
+    </ol>
+  </div>
+
+  <div class="branch warn">
+    <h3>如果张三超时没走</h3>
+    <p class="sub">从第 9 步分叉</p>
+    <ol class="flow warn">
+      <li>
+        <span class="n">9'</span>
+        <div class="body">
+          <span class="t">18:00 到了，系统发现张三还没有离校记录</span>
+        </div>
+      </li>
+      <li>
+        <span class="n">10'</span>
+        <div class="body">
+          <span class="t">自动标记为【异常】，生成工单</span>
+          <span class="d">同时通知门卫、李小红和管理员</span>
+        </div>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<!-- ================= 四 ================= -->
+<section>
+  <h2><span class="num">四</span>每种用户能做什么</h2>
+
+  <h3>4.1　校外访客</h3>
+  <table>
+    <thead><tr><th>功能</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>注册登录</td><td>自己注册，不需要邀请码</td></tr>
+      <tr><td>提交预约</td><td>选来访日期和时间段，填来访事由，选择要找的学生</td></tr>
+      <tr><td>查看进度</td><td>实时看到申请走到哪一步（待学生确认 / 待管理员审批 / 已通过 / 已拒绝）</td></tr>
+      <tr><td>出示二维码</td><td>审批通过后显示动态二维码，进校和出校都用它</td></tr>
+      <tr><td>取消预约</td><td>还没审批通过之前可以自己取消</td></tr>
+      <tr><td>历史记录</td><td>查看以前来过几次、每次几点进几点出</td></tr>
+      <tr><td>收到提醒</td><td>快闭校了会提醒该走了</td></tr>
+    </tbody>
+  </table>
+
+  <h3>4.2　受访学生</h3>
+  <table>
+    <thead><tr><th>功能</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>收到来访通知</td><td>有人要来找你，手机上立刻收到</td></tr>
+      <tr><td>确认 / 拒绝</td><td>认识就确认，不认识就拒绝（拒绝要选理由）</td></tr>
+      <tr><td>访客到校提醒</td><td>访客刷码进校时，你会收到"您的访客已入校"</td></tr>
+      <tr><td>一键报警</td><td>遇到可疑人员在宿舍楼附近，可以直接向保卫处报警</td></tr>
+      <tr><td>查看宿舍信息</td><td>看到自己绑定的楼栋和房号</td></tr>
+    </tbody>
+  </table>
+
+  <h3>4.3　门卫</h3>
+  <table>
+    <thead><tr><th>功能</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>扫码核验</td><td>扫访客的二维码，系统判断能不能放行</td></tr>
+      <tr><td>进校核销</td><td>核验通过，记录进校时间</td></tr>
+      <tr><td>出校核销</td><td>访客离开时再扫一次，记录离校时间</td></tr>
+      <tr><td>人工兜底</td><td>二维码扫不出来时，输入手机号也能查</td></tr>
+      <tr><td>登记异常</td><td>遇到冒用、人证不符的，登记下来并拒绝入校</td></tr>
+      <tr><td>查看概览</td><td>当前校内还有多少人、今天一共进了多少人、谁超时没走</td></tr>
+    </tbody>
+  </table>
+
+  <h3>4.4　系统管理员</h3>
+  <table>
+    <thead><tr><th>功能</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>审批预约</td><td>学生确认过的申请，管理员决定通过还是拒绝</td></tr>
+      <tr><td>发放凭证</td><td>通过后系统自动发二维码；访客手机丢了可以重新发</td></tr>
+      <tr><td>管理账号</td><td>新建、禁用、重置密码（主要管学生和门卫账号）</td></tr>
+      <tr><td>发放邀请码</td><td>学生和门卫注册需要邀请码，由管理员生成</td></tr>
+      <tr><td>处理异常</td><td>集中处理学生上报、门卫登记的各类异常</td></tr>
+      <tr><td>黑名单</td><td>拉黑某些身份证号 / 手机号，被拉黑的人无法预约</td></tr>
+      <tr><td>参数设置</td><td>设置闭校时间、提前预约时限等</td></tr>
+      <tr><td>数据统计</td><td>访客量、楼栋分布、异常情况等报表</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ================= 五 ================= -->
+<section>
+  <h2><span class="num">五</span>几条重要规则</h2>
+
+  <h3>5.1　时间规则</h3>
+  <table>
+    <thead><tr><th>规则</th><th>取值</th><th>为什么</th></tr></thead>
+    <tbody>
+      <tr><td>闭校时间</td><td><strong>18:00</strong></td><td>学校规定，所有访客必须在此之前离校</td></tr>
+      <tr><td>离校提醒</td><td><strong>17:30</strong></td><td>提前 30 分钟提醒，给人走到门口的时间</td></tr>
+      <tr><td>超时判定</td><td>18:00 仍在校内 → 立即算异常</td><td>闸机强制核销，没记录就是真没走</td></tr>
+      <tr><td>最少提前预约</td><td>2 小时</td><td>留时间给学生和管理员处理</td></tr>
+      <tr><td>最多提前预约</td><td>7 天</td><td>防止远期占位</td></tr>
+      <tr><td>预约时段上限</td><td>结束时间不晚于 17:30</td><td>否则和 18:00 闭校冲突</td></tr>
+    </tbody>
+  </table>
+
+  <div class="note">
+    <strong>关于时间段</strong>：访客预约时选一个时间段，这个时段是<strong>"什么时候来"</strong>，
+    不是"待多久"。比如约 14:00–16:00，意思是下午 2 点到 4 点之间到校；
+    进来之后可以待到 18:00 闭校前。时段过了还没来，预约自动作废。
+  </div>
+
+  <h3>5.2　二维码为什么是动态的</h3>
+  <p>普通二维码有个大问题：<strong>截图转发给别人，别人拿着同一张图就能进校。</strong>所以这里的二维码：</p>
+  <ul class="plain">
+    <li><strong>每 60 秒自动变一次</strong>，截图发出去很快就失效</li>
+    <li>只在<strong>来访当天</strong>有效</li>
+    <li><strong>扫过一次就作废</strong>，同一张码不能重复使用</li>
+    <li>门卫扫码时，系统同时接受当前和上一个时间片，防止手机时钟有偏差导致扫不出来</li>
+    <li>手机没信号也能显示（码是本地算出来的，不用联网）</li>
+  </ul>
+
+  <h3>5.3　谁能进、谁不能进</h3>
+  <p>
+    访客没有录入人脸，<strong>校门闸机不认他</strong>，所以访客一律走<strong>人工通道</strong>，
+    由门卫扫码核验后放行。这也是为什么"出校扫码"是强制的 —— 不核销就出不去，不会漏记。
+  </p>
+
+  <h3>5.4　什么情况算异常</h3>
+  <table>
+    <thead><tr><th>异常类型</th><th>谁触发的</th><th>怎么处理</th></tr></thead>
+    <tbody>
+      <tr><td>学生不认识来访者</td><td>学生拒绝时</td><td>管理员核实，必要时拉黑</td></tr>
+      <tr><td>学生不便接待</td><td>学生拒绝时</td><td>只通知访客，不拉黑</td></tr>
+      <tr><td>未经预约的可疑人员</td><td>学生一键报警</td><td>管理员优先处理，可通知门卫</td></tr>
+      <tr><td>二维码无效 / 人证不符</td><td>门卫登记</td><td>拒绝入校并记录</td></tr>
+      <tr><td>18:00 未离校</td><td>系统自动</td><td>生成工单，通知门卫现场处理</td></tr>
+    </tbody>
+  </table>
+
+  <h3>5.5　权限边界</h3>
+  <ul class="plain">
+    <li>门卫<strong>看不到</strong>访客的完整身份证号，只能看到后 4 位</li>
+    <li>学生<strong>看不到</strong>其他学生的访客信息</li>
+    <li>访客<strong>不能</strong>修改已提交的预约，只能取消后重新提交</li>
+    <li>管理员的所有操作<strong>都记入日志</strong></li>
+  </ul>
+</section>
+
+<!-- ================= 六 ================= -->
+<section>
+  <h2><span class="num">六</span>系统要记录哪些数据</h2>
+  <table>
+    <thead><tr><th>数据</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><strong>用户</strong></td><td>账号、密码、姓名、电话、角色；学生还要记楼栋房号</td></tr>
+      <tr><td><strong>预约单</strong></td><td>访客信息、受访学生、来访日期时段、事由、状态、二维码密钥</td></tr>
+      <tr><td><strong>通行记录</strong></td><td>哪次预约、几点进校、几点离校、从哪个门、哪位门卫核销</td></tr>
+      <tr><td><strong>操作日志</strong></td><td>谁在什么时候做了什么</td></tr>
+      <tr><td><strong>异常工单</strong></td><td>类型、涉及哪次预约、谁上报的、处理状态</td></tr>
+      <tr><td><strong>邀请码</strong></td><td>码值、发给谁用、有效期、用过没有</td></tr>
+      <tr><td><strong>黑名单</strong></td><td>身份证号 / 手机号、拉黑原因</td></tr>
+      <tr><td><strong>消息通知</strong></td><td>发给谁、内容、读没读</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ================= 七 ================= -->
+<section>
+  <h2><span class="num">七</span>还需要确认的几件事</h2>
+  <table>
+    <thead><tr><th>#</th><th>问题</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>1</td>
+        <td><strong>最晚进校时间</strong></td>
+        <td>暂定 17:00，你们学校有规定吗？</td>
+      </tr>
+      <tr>
+        <td>2</td>
+        <td><strong>管理员审批时看什么？</strong></td>
+        <td>管理员不认识访客，如果界面上什么信息都没有，就只能无脑点通过。建议显示：这个访客来过几次、有没有异常记录、在不在黑名单边缘</td>
+      </tr>
+      <tr>
+        <td>3</td>
+        <td><strong>学生"一键报警"的定位</strong></td>
+        <td>未经预约的人系统里没有记录，学生端收不到通知，只能靠自己看见。所以它其实是个<strong>独立的紧急求助按钮</strong>，和访客流程没关系。是这个意思吗？</td>
+      </tr>
+      <tr>
+        <td>4</td>
+        <td><strong>学生多久不处理算超时？</strong></td>
+        <td>暂定 24 小时自动作废，是否合适？</td>
+      </tr>
+      <tr>
+        <td>5</td>
+        <td><strong>要不要做后端权限校验？</strong></td>
+        <td>现在后端接口是完全开放的，任何人不用登录就能调用。演示够用，但答辩时如果老师调接口验证会露馅</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ================= 附录 ================= -->
+<section>
+  <h2><span class="num">附</span>和现有代码的差距</h2>
+  <p>
+    现有工程<strong>已经做了</strong>：登录注册、访客提交预约、学生确认、管理员审批、
+    门卫扫码核销、日志查询。
+  </p>
+  <p><strong>还缺的：</strong></p>
+  <table>
+    <thead><tr><th>缺什么</th><th>影响</th></tr></thead>
+    <tbody>
+      <tr><td>门卫角色（现在门卫得用管理员账号登录）</td><td>权限错位</td></tr>
+      <tr><td>学生"拒绝"功能（现在只有"通过"）</td><td>你的核心流程走不通</td></tr>
+      <tr><td>动态二维码（现在是一个固定码，截图可冒用）</td><td>防冒充失效</td></tr>
+      <tr><td>18:00 超时判定和提醒</td><td>核心规则没实现</td></tr>
+      <tr><td>邀请码注册</td><td>谁都能注册成学生</td></tr>
+      <tr><td>异常工单</td><td>异常无处可去</td></tr>
+      <tr><td>后端权限校验</td><td>接口完全开放</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<footer>校园访客管理系统 · 需求说明</footer>
+
+</div>
+</body>
+</html>

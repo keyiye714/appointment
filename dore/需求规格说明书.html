@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>校园访客管理系统 — 需求规格说明书</title>
+<style>
+  :root{
+    --ink:#1a1d24; --ink-2:#4a5160; --ink-3:#7b8494;
+    --line:#e3e6ec; --bg:#f7f8fa; --card:#fff;
+    --brand:#2f5bd7; --brand-soft:#eef2fd;
+    --ok:#1f7a4d; --ok-soft:#eaf6f0;
+    --warn:#b45309; --warn-soft:#fef6e7;
+    --danger:#c0392b; --danger-soft:#fdeeec;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; padding:44px 24px 72px;
+    background:var(--bg); color:var(--ink);
+    font-family:"Microsoft YaHei","PingFang SC","Hiragino Sans GB","Source Han Sans SC",system-ui,sans-serif;
+    font-size:14.5px; line-height:1.8; -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:900px; margin:0 auto}
+
+  header{
+    background:var(--card); border:1px solid var(--line); border-radius:14px;
+    padding:30px 36px; margin-bottom:18px;
+  }
+  h1{margin:0 0 10px; font-size:25px; letter-spacing:-.3px}
+  .meta{color:var(--ink-3); font-size:13px; margin:0}
+
+  section{
+    background:var(--card); border:1px solid var(--line); border-radius:14px;
+    padding:26px 36px 30px; margin-bottom:18px;
+  }
+  h2{
+    margin:0 0 16px; font-size:18px; letter-spacing:-.2px;
+    padding-bottom:10px; border-bottom:2px solid var(--line);
+  }
+  h2 .num{
+    display:inline-block; min-width:24px; height:24px; line-height:24px;
+    margin-right:9px; padding:0 7px; border-radius:6px;
+    background:var(--brand); color:#fff; font-size:13px; text-align:center; vertical-align:2px;
+  }
+  h3{margin:22px 0 10px; font-size:15px; color:var(--ink-2)}
+  h3:first-of-type{margin-top:4px}
+  p{margin:0 0 10px}
+  strong{color:#111}
+
+  table{width:100%; border-collapse:collapse; margin:12px 0 4px; font-size:14px}
+  th,td{padding:9px 13px; text-align:left; border-bottom:1px solid var(--line); vertical-align:top}
+  th{background:#f2f4f8; font-weight:600; color:var(--ink-2); font-size:13px; white-space:nowrap}
+  tbody tr:last-child td{border-bottom:none}
+  td code,p code,li code{
+    background:#f0f2f6; padding:1px 6px; border-radius:4px;
+    font-family:Consolas,"Courier New",monospace; font-size:12.5px; color:#334
+  }
+
+  /* 流程 */
+  .flow{list-style:none; margin:14px 0 4px; padding:0}
+  .flow li{position:relative; padding:0 0 15px 46px}
+  .flow li::before{content:""; position:absolute; left:15px; top:28px; bottom:0; width:2px; background:var(--line)}
+  .flow li:last-child::before{display:none}
+  .flow .n{
+    position:absolute; left:0; top:3px; width:32px; height:32px; line-height:32px;
+    border-radius:50%; background:var(--brand); color:#fff; text-align:center;
+    font-size:13px; font-weight:600;
+  }
+  .flow .t{font-weight:600; display:block}
+  .flow .d{color:var(--ink-2); font-size:13.5px}
+  .flow .stt{
+    display:inline-block; margin-left:6px; padding:1px 8px; border-radius:5px;
+    background:var(--brand-soft); color:#1e3a8a; font-size:12px; font-weight:600;
+  }
+  .branch{color:var(--ink-3); font-size:13.5px; padding-left:6px}
+
+  .note{
+    margin:14px 0 2px; padding:13px 17px; border-radius:9px;
+    background:var(--brand-soft); border-left:3px solid var(--brand);
+    font-size:13.5px; color:#1e3a8a;
+  }
+  .note.warn{background:var(--warn-soft); border-left-color:var(--warn); color:#7c4a03}
+  .note strong{color:inherit}
+  ul.plain{margin:8px 0; padding-left:20px}
+  ul.plain li{margin-bottom:4px}
+
+  footer{text-align:center; color:var(--ink-3); font-size:12.5px; padding:20px 0 0}
+
+  @media print{
+    body{background:#fff; padding:0; font-size:11pt}
+    .wrap{max-width:none}
+    section,header{border:none; border-radius:0; padding:0 0 14px; margin-bottom:18px; page-break-inside:avoid}
+    h2{page-break-after:avoid}
+    table,.flow li{page-break-inside:avoid}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>校园访客管理系统 — 需求规格说明书</h1>
+  <p class="meta">鸿蒙客户端 · Spring Boot 后端 · MySQL</p>
+</header>
+
+<!-- ============ 1 ============ -->
+<section>
+  <h2><span class="num">1</span>系统概述</h2>
+  <p>
+    面向高校的访客管理系统，将传统纸质登记改为线上全流程管理，实现
+    <strong>预约申请 → 受访人确认 → 管理员审批 → 门卫核验进出 → 离校核销 → 异常处置</strong>
+    的完整闭环，访客通行全程可追溯。
+  </p>
+  <p style="margin-top:12px"><strong>系统分 4 个角色，应实现如下主要功能：</strong></p>
+  <table>
+    <thead><tr><th>角色</th><th>主要功能</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><strong>校外访客</strong></td>
+        <td>预约申请管理、行程状态跟踪、数字凭证展示、超时离校提醒、历史记录查询</td>
+      </tr>
+      <tr>
+        <td><strong>受访人</strong></td>
+        <td>名册校验注册、信息绑定、访客实时提醒、预约确认与拒绝、访客到校提醒、异常上报</td>
+      </tr>
+      <tr>
+        <td><strong>门卫</strong></td>
+        <td>现场核验通行核销管理、出入登记记录、异常处置模块、区域访客概览</td>
+      </tr>
+      <tr>
+        <td><strong>系统管理员</strong></td>
+        <td>访客申请审批、通行凭证发放、用户账号管理、访问区域管理、异常工单处置、黑名单管理、访客数据统计</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ============ 2 ============ -->
+<section>
+  <h2><span class="num">2</span>角色与账号</h2>
+  <table>
+    <thead><tr><th>角色</th><th>标识</th><th>账号来源</th><th>客户端入口</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>校外访客</td><td><code>VISITOR</code></td>
+        <td>自由注册</td><td>VisitorPage</td>
+      </tr>
+      <tr>
+        <td>受访人<br><span style="color:var(--ink-3);font-size:13px">含学生与教职工</span></td>
+        <td><code>HOST</code></td>
+        <td><strong>名册校验注册</strong><br><span style="color:var(--ink-3);font-size:13px">编号 + 姓名 + 密码</span></td>
+        <td>HostPage</td>
+      </tr>
+      <tr>
+        <td>门卫</td><td><code>GUARD</code></td>
+        <td><strong>管理员创建</strong><br><span style="color:var(--ink-3);font-size:13px">一门一号</span></td>
+        <td>GatePage</td>
+      </tr>
+      <tr>
+        <td>系统管理员</td><td><code>ADMIN</code></td>
+        <td><strong>超级管理员创建</strong><br><span style="color:var(--ink-3);font-size:13px">首个由初始化 SQL 预置</span></td>
+        <td>AdminPage</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="note">
+    <strong>为什么学生和教职工合并成"受访人"：</strong>两者的行为完全一致——都是被访对象，都要收到通知、确认或拒绝。
+    差别只在名册里的类型字段，不需要两套界面和两套权限。角色数因此保持 4 个。
+  </div>
+</section>
+
+<!-- ============ 3 ============ -->
+<section>
+  <h2><span class="num">3</span>名册、访问区域与预约单</h2>
+  <p>这是三个<strong>互相独立</strong>的东西，不要混在一起。</p>
+
+  <h3>3.1　名册表 —— 校内有哪些人可以被访问</h3>
+  <table>
+    <thead><tr><th>编号</th><th>姓名</th><th>类型</th><th>楼栋</th><th>房间</th><th>已注册</th></tr></thead>
+    <tbody>
+      <tr><td>2302210622</td><td>潘悦</td><td>学生</td><td>B栋</td><td>333</td><td>是</td></tr>
+      <tr><td>2302210601</td><td>张三</td><td>学生</td><td>A栋</td><td>302</td><td>否</td></tr>
+      <tr><td>T2019001</td><td>王老师</td><td>教职工</td><td>行政楼</td><td>201</td><td>否</td></tr>
+      <tr><td>T2020005</td><td>李老师</td><td>教职工</td><td>1号教学楼</td><td>305</td><td>否</td></tr>
+    </tbody>
+  </table>
+  <p style="margin-top:12px"><strong>注册流程：</strong></p>
+  <ul class="plain">
+    <li>受访人填 <strong>编号 + 姓名 + 密码</strong>，系统比对名册</li>
+    <li>编号不在名册 → "编号不存在，请联系管理员"</li>
+    <li>姓名对不上 → "编号与姓名不匹配"</li>
+    <li>该编号已注册 → "该编号已注册，请直接登录"</li>
+    <li>全部通过 → 注册成功，<strong>楼栋与房间由系统从名册自动写入，本人不可填写</strong></li>
+  </ul>
+
+  <h3>3.2　访问区域 —— 管理员维护，不是写死的</h3>
+  <table>
+    <thead><tr><th>字段</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>name</code></td><td>区域名称</td></tr>
+      <tr><td><code>status</code></td><td>启用 / 停用</td></tr>
+      <tr><td><code>sort_order</code></td><td>下拉列表显示顺序</td></tr>
+    </tbody>
+  </table>
+  <div class="note">
+    <strong>代码里任何地方都不出现区域名称。</strong>访客页面上的下拉选项全部从数据库读取。
+    建库时预置「宿舍区 / 教学区 / 办公区 / 运动区 / 图书馆」五条作为初始数据，
+    管理员可在后台增删改查——全部删掉换成别的名字，系统照样运行，不用改一行代码。
+  </div>
+  <div class="note warn">
+    <strong>删除的处理：</strong>若某区域已被历史预约引用，直接删除会导致那些预约显示不出区域名。
+    建议删除时校验引用数，有引用则只允许「停用」。
+  </div>
+
+  <h3>3.3　预约单 —— 访客填写的</h3>
+  <table>
+    <thead><tr><th>字段</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>受访人</td><td>从名册中选出，存 <code>host_username</code></td></tr>
+      <tr><td><strong>访问区域</strong></td><td>访客<strong>自己选</strong>，存 <code>area_id</code>，与受访人无关</td></tr>
+      <tr><td>来访日期</td><td>日期</td></tr>
+      <tr><td>来访时段</td><td>起止时间，结束不得晚于 17:30</td></tr>
+      <tr><td>来访事由</td><td>文本</td></tr>
+    </tbody>
+  </table>
+  <div class="note">
+    <strong>为什么访问区域不跟受访人绑定：</strong>受访人住 A 栋 302，但双方可能约在操场见面。
+    区域是<strong>访客要去的地方</strong>，不是受访人所在的地方，所以必须由访客自己选。
+  </div>
+
+  <h3>3.4　访客选人的操作路径</h3>
+  <p><strong>选楼栋 → 选房间 → 自动带出姓名</strong>（楼栋与房间来自名册，是受访人的住处）</p>
+  <p style="color:var(--ink-2);font-size:13.5px">
+    这样设计是为了杜绝手填出错——原实现中访客手打房号，打错一个字（多空格、<code>302</code> 写成 <code>0302</code>）
+    就会导致预约永远推送不到受访人那里。
+  </p>
+</section>
+
+<!-- ============ 4 ============ -->
+<section>
+  <h2><span class="num">4</span>主流程</h2>
+  <ol class="flow">
+    <li>
+      <span class="n">1</span>
+      <div>
+        <span class="t">访客提交预约</span>
+        <span class="d">受访人（楼栋→房间→带出姓名）、访问区域、来访日期、时段、事由</span>
+      </div>
+    </li>
+    <li>
+      <span class="n">2</span>
+      <div>
+        <span class="t">系统校验</span>
+        <span class="d">黑名单、时段合法性（结束 ≤ 17:30）、受访人是否存在</span>
+      </div>
+    </li>
+    <li>
+      <span class="n">3</span>
+      <div>
+        <span class="t">推送受访人确认<span class="stt">待受访人确认</span></span>
+        <span class="d">确认 → 进入第 4 步</span>
+        <div class="branch">拒绝 → 状态【受访人拒绝】，通知访客</div>
+      </div>
+    </li>
+    <li>
+      <span class="n">4</span>
+      <div>
+        <span class="t">管理员审批<span class="stt">待管理员审批</span></span>
+        <span class="d">审批界面展示该访客历史访问次数、异常记录、黑名单命中情况</span>
+        <div class="branch">拒绝 → 状态【管理员拒绝】，通知访客</div>
+      </div>
+    </li>
+    <li>
+      <span class="n">5</span>
+      <div>
+        <span class="t">发放动态凭证<span class="stt">已通过</span></span>
+        <span class="d">服务端生成密钥，访客客户端每 60 秒算出一个新短码</span>
+      </div>
+    </li>
+    <li>
+      <span class="n">6</span>
+      <div>
+        <span class="t">门卫核验 · 进校<span class="stt">在校内</span></span>
+        <span class="d">扫码或手输短码 → 记录进校时间</span>
+      </div>
+    </li>
+    <li>
+      <span class="n">7</span>
+      <div>
+        <span class="t">17:30 离校提醒</span>
+        <span class="d">仍在校内的访客收到"距闭校不足 30 分钟，请及时离校"</span>
+      </div>
+    </li>
+    <li>
+      <span class="n">8</span>
+      <div>
+        <span class="t">门卫核验 · 出校<span class="stt">已完成</span></span>
+        <span class="d">再次扫码核销 → 记录离校时间，本次访问结束</span>
+      </div>
+    </li>
+  </ol>
+
+  <h3>异常分支</h3>
+  <table>
+    <thead><tr><th>情况</th><th>处理</th></tr></thead>
+    <tbody>
+      <tr><td>18:00 仍在校内</td><td>立即判为异常，自动生成工单，通知门卫与受访人</td></tr>
+      <tr><td>受访人 24 小时未确认</td><td>推送一次催办提醒</td></tr>
+      <tr><td>距来访不足 2 小时仍未确认</td><td>自动作废，通知访客</td></tr>
+      <tr><td>时段结束仍未进校</td><td>标记为未到访</td></tr>
+      <tr><td>门卫核验不通过</td><td>登记异常并拒绝入校</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ============ 5 ============ -->
+<section>
+  <h2><span class="num">5</span>关键规则</h2>
+
+  <h3>5.1　时间规则</h3>
+  <table>
+    <thead><tr><th>规则</th><th>取值</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>闭校时间</td><td><strong>18:00</strong></td><td>所有访客必须在此之前离校</td></tr>
+      <tr><td>离校提醒</td><td><strong>17:30</strong></td><td>对仍在校内的访客推送提醒</td></tr>
+      <tr><td>超时判定</td><td>18:00 仍在校内</td><td>立即判为异常，不设缓冲期</td></tr>
+      <tr><td>预约时段上限</td><td>结束 ≤ 17:30</td><td>时段表示"何时到校"，非"停留时长"</td></tr>
+      <tr><td>提前预约范围</td><td>2 小时 ~ 7 天</td><td>保证处理时间，防止远期占位</td></tr>
+      <tr><td>确认超时</td><td>24 小时 / 2 小时</td><td>见第 4 节异常分支</td></tr>
+    </tbody>
+  </table>
+  <div class="note">
+    <strong>关于时段：</strong>访客约 14:00–16:00，意思是下午 2 点到 4 点之间到校；
+    进来之后可以待到 18:00 闭校前。时段结束仍未进校即视为未到访。
+  </div>
+
+  <h3>5.2　动态二维码</h3>
+  <p>静态二维码可被截图转发冒用，因此采用<strong>基于时间的一次性密码（TOTP）</strong>：</p>
+  <ul class="plain">
+    <li>审批通过时服务端生成 32 字节随机密钥 <code>secret</code> 存库，下发到客户端</li>
+    <li>客户端用 <code>HMAC-SHA1(secret, ⌊当前时间 / 60⌋)</code> 本地算出 6 位短码，<strong>每 60 秒变化</strong></li>
+    <li>服务端校验时<strong>同时接受当前与上一个时间片</strong>，容忍客户端时钟偏差</li>
+    <li>核销后记录 <code>(预约ID, 时间片, 动作)</code>，同一时间片不可重复核销，<strong>防重放</strong></li>
+    <li>短码在客户端本地计算，<strong>无需联网</strong>，门口信号差也能出示</li>
+  </ul>
+
+  <h3>5.3　门卫核验方式</h3>
+  <table>
+    <thead><tr><th>方式</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>摄像头扫码</td><td>真机使用，调用鸿蒙 ScanKit</td></tr>
+      <tr><td>手动输入短码</td><td>扫码失败或模拟器演示时使用，访客读出手机上的 6 位短码</td></tr>
+    </tbody>
+  </table>
+  <div class="note">
+    <strong>为什么两种都做：</strong>模拟器没有摄像头，只做扫码则无法演示；
+    但只做输入框又不像真实的门禁系统。两条路都通，演示和实用兼顾。
+  </div>
+
+  <h3>5.4　权限控制</h3>
+  <table>
+    <thead><tr><th>角色</th><th>可访问</th></tr></thead>
+    <tbody>
+      <tr><td><code>VISITOR</code></td><td>提交/取消预约、查看本人记录、出示凭证</td></tr>
+      <tr><td><code>HOST</code></td><td>确认/拒绝投递给本人的预约、异常上报</td></tr>
+      <tr><td><code>GUARD</code></td><td>扫码核销、出入登记、异常登记、区域概览<br><span style="color:var(--ink-3);font-size:13px">看不到访客完整身份证号，只看后 4 位</span></td></tr>
+      <tr><td><code>ADMIN</code></td><td>全部功能，操作全部记入日志</td></tr>
+    </tbody>
+  </table>
+  <div class="note warn">
+    <strong>现状问题：</strong>当前 <code>SecurityConfig</code> 为 <code>anyRequest().permitAll()</code>，
+    且登录接口不签发 Token，后端<strong>没有任何权限校验</strong>——任何人直接调用
+    <code>/api/appointments/approve/1</code> 即可审批通过。<br>
+    <strong>改造方案：</strong>登录成功后签发 Token，客户端后续请求携带
+    <code>Authorization</code> 头，后端拦截器解析并校验角色。
+  </div>
+</section>
+
+<!-- ============ 6 ============ -->
+<section>
+  <h2><span class="num">6</span>数据表设计</h2>
+  <table>
+    <thead><tr><th>表名</th><th>说明</th><th>关键字段</th></tr></thead>
+    <tbody>
+      <tr><td><code>users</code></td><td>用户账号</td><td>用户名、密码、姓名、电话、角色、楼栋、房间、状态</td></tr>
+      <tr><td><code>personnel_roster</code></td><td>名册（学生+教职工）</td><td>编号、姓名、类型、楼栋、房间、是否已注册</td></tr>
+      <tr><td><code>areas</code></td><td>访问区域</td><td>名称、状态、排序</td></tr>
+      <tr><td><code>appointments</code></td><td>预约单</td><td>访客信息、受访人、区域ID、日期、时段、事由、状态、密钥</td></tr>
+      <tr><td><code>access_records</code></td><td>通行记录</td><td>预约ID、进校时间、离校时间、门岗、核销人、状态</td></tr>
+      <tr><td><code>exception_tickets</code></td><td>异常工单</td><td>类型、预约ID、上报人、描述、处理状态、处理人</td></tr>
+      <tr><td><code>blacklist</code></td><td>黑名单</td><td>身份证号、手机号、原因、创建人</td></tr>
+      <tr><td><code>notifications</code></td><td>消息通知</td><td>接收人、标题、内容、类型、是否已读</td></tr>
+      <tr><td><code>visit_log</code></td><td>操作日志</td><td>操作类型、预约ID、操作时间</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ============ 7 ============ -->
+<section>
+  <h2><span class="num">7</span>改造清单</h2>
+
+  <h3>7.1　数据库</h3>
+  <p>新增 6 张表：<code>areas</code>、<code>personnel_roster</code>、<code>access_records</code>、
+     <code>exception_tickets</code>、<code>blacklist</code>、<code>notifications</code>。</p>
+  <p>已有表加字段：<code>users</code> 加 <code>real_name</code>、<code>status</code>；
+     <code>appointments</code> 加 <code>area_id</code>、<code>host_username</code>、<code>secret</code>。</p>
+
+  <h3>7.2　后端</h3>
+  <table>
+    <thead><tr><th>动作</th><th>内容</th></tr></thead>
+    <tbody>
+      <tr><td>新增</td><td>六套实体 + Repository（Area / PersonnelRoster / AccessRecord / ExceptionTicket / Blacklist / Notification）</td></tr>
+      <tr><td>新增</td><td><code>AreaController</code>（区域增删改查）、<code>GateController</code>（门卫核验）</td></tr>
+      <tr><td>新增</td><td>Token 拦截器（权限校验）</td></tr>
+      <tr><td>修改</td><td><code>UserController</code> —— 注册加名册校验；登录签发 Token</td></tr>
+      <tr><td>修改</td><td><code>AppointmentController</code> —— 加受访人确认/拒绝接口、动态码校验</td></tr>
+      <tr><td>修改</td><td><code>SecurityConfig</code> —— 从 <code>permitAll</code> 改为带角色校验</td></tr>
+    </tbody>
+  </table>
+
+  <h3>7.3　客户端</h3>
+  <table>
+    <thead><tr><th>动作</th><th>内容</th></tr></thead>
+    <tbody>
+      <tr><td>修改</td><td><code>LoginPage.ets</code> —— 加 <code>GUARD</code> 跳转分支</td></tr>
+      <tr><td>修改</td><td><code>RegisterPage.ets</code> —— 改为"编号 + 姓名 + 密码"，删除楼栋房间选择</td></tr>
+      <tr><td>修改</td><td><code>VisitorPage.ets</code> —— 预约表单改为 楼栋→房间→带出姓名，增加区域下拉</td></tr>
+      <tr><td>修改</td><td><code>GatePage.ets</code> —— 增加扫码按钮与手动输入短码</td></tr>
+      <tr><td>修改</td><td><code>StudentPage.ets</code> 改名 <code>HostPage.ets</code>，增加确认/拒绝</td></tr>
+      <tr><td>新增</td><td>TOTP 动态码工具类（HMAC-SHA1）</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<footer>校园访客管理系统 · 需求规格说明书</footer>
+
+</div>
+</body>
+</html>

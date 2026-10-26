@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>校园访客管理系统 — 实现需求</title>
+<style>
+  :root{
+    --ink:#1a1d24; --ink-2:#4a5160; --ink-3:#7b8494;
+    --line:#e3e6ec; --bg:#f7f8fa; --card:#fff;
+    --brand:#2f5bd7; --brand-soft:#eef2fd;
+    --ok:#1f7a4d; --ok-soft:#eaf6f0;
+    --warn:#b45309; --warn-soft:#fef6e7;
+    --danger:#c0392b; --danger-soft:#fdeeec;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; padding:44px 24px 72px;
+    background:var(--bg); color:var(--ink);
+    font-family:"Microsoft YaHei","PingFang SC","Hiragino Sans GB","Source Han Sans SC",system-ui,sans-serif;
+    font-size:14.5px; line-height:1.8; -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:880px; margin:0 auto}
+
+  header{
+    background:var(--card); border:1px solid var(--line); border-radius:14px;
+    padding:30px 36px; margin-bottom:20px;
+  }
+  h1{margin:0 0 10px; font-size:25px; letter-spacing:-.3px}
+  .meta{color:var(--ink-3); font-size:13px; margin:0}
+
+  section{
+    background:var(--card); border:1px solid var(--line); border-radius:14px;
+    padding:26px 36px 30px; margin-bottom:18px;
+  }
+  h2{
+    margin:0 0 16px; font-size:18px; letter-spacing:-.2px;
+    padding-bottom:10px; border-bottom:2px solid var(--line);
+  }
+  h2 .num{
+    display:inline-block; min-width:24px; height:24px; line-height:24px;
+    margin-right:9px; padding:0 7px; border-radius:6px;
+    background:var(--brand); color:#fff; font-size:13px; text-align:center; vertical-align:2px;
+  }
+  h3{margin:22px 0 10px; font-size:15px; color:var(--ink-2)}
+  h3:first-of-type{margin-top:4px}
+  p{margin:0 0 10px}
+  strong{color:#111}
+
+  table{width:100%; border-collapse:collapse; margin:12px 0 4px; font-size:14px}
+  th,td{padding:9px 13px; text-align:left; border-bottom:1px solid var(--line); vertical-align:top}
+  th{background:#f2f4f8; font-weight:600; color:var(--ink-2); font-size:13px; white-space:nowrap}
+  tbody tr:last-child td{border-bottom:none}
+  td code,p code,li code{
+    background:#f0f2f6; padding:1px 6px; border-radius:4px;
+    font-family:Consolas,"Courier New",monospace; font-size:12.5px; color:#334
+  }
+  td:first-child{white-space:nowrap}
+
+  /* 流程 */
+  .flow{list-style:none; margin:14px 0 4px; padding:0}
+  .flow li{position:relative; padding:0 0 16px 46px}
+  .flow li::before{content:""; position:absolute; left:15px; top:28px; bottom:0; width:2px; background:var(--line)}
+  .flow li:last-child::before{display:none}
+  .flow .n{
+    position:absolute; left:0; top:3px; width:32px; height:32px; line-height:32px;
+    border-radius:50%; background:var(--brand); color:#fff; text-align:center;
+    font-size:13px; font-weight:600;
+  }
+  .flow .t{font-weight:600; display:block}
+  .flow .d{color:var(--ink-2); font-size:13.5px}
+
+  /* 状态流转 */
+  .states{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:14px 0 6px}
+  .st{
+    padding:5px 11px; border-radius:7px; font-size:13px; font-weight:600;
+    border:1px solid transparent; white-space:nowrap;
+  }
+  .st.blue{background:var(--brand-soft); color:#1e3a8a; border-color:#cfdcfa}
+  .st.green{background:var(--ok-soft); color:var(--ok); border-color:#cfe8db}
+  .st.red{background:var(--danger-soft); color:var(--danger); border-color:#f3d6d2}
+  .st.gray{background:#f0f2f6; color:var(--ink-2); border-color:#e0e4ea}
+  .arrow{color:var(--ink-3); font-size:15px}
+
+  .note{
+    margin:14px 0 2px; padding:13px 17px; border-radius:9px;
+    background:var(--brand-soft); border-left:3px solid var(--brand);
+    font-size:13.5px; color:#1e3a8a;
+  }
+  .note.warn{background:var(--warn-soft); border-left-color:var(--warn); color:#7c4a03}
+  .note strong{color:inherit}
+
+  ul.plain{margin:8px 0; padding-left:20px}
+  ul.plain li{margin-bottom:4px}
+
+  footer{text-align:center; color:var(--ink-3); font-size:12.5px; padding:20px 0 0}
+
+  @media print{
+    body{background:#fff; padding:0; font-size:11pt}
+    .wrap{max-width:none}
+    section,header{border:none; border-radius:0; padding:0 0 14px; margin-bottom:18px; page-break-inside:avoid}
+    h2{page-break-after:avoid}
+    table,.flow li{page-break-inside:avoid}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>校园访客管理系统 — 实现需求</h1>
+  <p class="meta">技术方案与功能设计说明</p>
+</header>
+
+<!-- 1 -->
+<section>
+  <h2><span class="num">1</span>系统概述</h2>
+  <p>
+    面向高校宿舍区的访客管理系统，覆盖<strong>预约申请 → 学生确认 → 管理员审批 → 门卫核验进出 → 离校核销 → 异常处置</strong>的完整闭环，
+    实现访客通行全程数字化、可追溯。
+  </p>
+  <p style="margin-top:12px"><strong>系统分 4 个角色，应实现如下主要功能：</strong></p>
+  <table>
+    <thead><tr><th>角色</th><th>主要功能</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><strong>校外访客</strong></td>
+        <td>预约申请管理、行程状态跟踪、数字凭证展示、超时离校提醒、历史记录查询</td>
+      </tr>
+      <tr>
+        <td><strong>受访学生</strong></td>
+        <td>学号实名注册、宿舍信息绑定、访客实时提醒、预约确认与拒绝、访客到校提醒、异常上报</td>
+      </tr>
+      <tr>
+        <td><strong>门卫</strong></td>
+        <td>现场核验通行核销管理、出入登记记录、异常处置模块、区域访客概览</td>
+      </tr>
+      <tr>
+        <td><strong>系统管理员</strong></td>
+        <td>访客申请审批、通行凭证发放、用户账号管理、异常工单处置、黑名单管理、访客数据统计</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- 2 -->
+<section>
+  <h2><span class="num">2</span>核心业务流程</h2>
+  <ol class="flow">
+    <li><span class="n">1</span><div><span class="t">访客提交预约</span><span class="d">填写本人信息、受访学生、来访日期与时段、来访事由</span></div></li>
+    <li><span class="n">2</span><div><span class="t">系统校验</span><span class="d">黑名单、时段合法性、受访学生是否存在</span></div></li>
+    <li><span class="n">3</span><div><span class="t">推送受访学生确认</span><span class="d">学生选择【确认】或【拒绝】；拒绝须填写理由并自动生成异常工单</span></div></li>
+    <li><span class="n">4</span><div><span class="t">管理员审批</span><span class="d">审批界面展示该访客历史访问次数、异常记录、黑名单命中情况</span></div></li>
+    <li><span class="n">5</span><div><span class="t">发放动态凭证</span><span class="d">审批通过后向访客下发动态二维码</span></div></li>
+    <li><span class="n">6</span><div><span class="t">门卫扫码核验 · 进校</span><span class="d">访客走人工通道，核验通过后记录进校时间，状态置 <code>INSIDE</code></span></div></li>
+    <li><span class="n">7</span><div><span class="t">门卫扫码核销 · 出校</span><span class="d">访客离校时再次扫码，记录离校时间，本次访问完结</span></div></li>
+  </ol>
+</section>
+
+<!-- 3 -->
+<section>
+  <h2><span class="num">3</span>关键实现要点</h2>
+
+  <h3>3.1　动态二维码（防截图冒用）</h3>
+  <p>静态二维码可被截图转发冒用，因此凭证采用<strong>基于时间的一次性密码（TOTP）</strong>方案：</p>
+  <ul class="plain">
+    <li>审批通过时，服务端为该预约生成 32 字节随机密钥 <code>secret</code> 存库</li>
+    <li>客户端用 <code>HMAC-SHA1(secret, ⌊当前时间 / 60⌋)</code> 本地计算 6 位短码，<strong>每 60 秒自动变化</strong></li>
+    <li>二维码内容为 <code>CVMS:{预约ID}:{短码}</code>，不含任何隐私信息</li>
+    <li>服务端校验时<strong>同时接受当前与上一个时间片</strong>，容忍客户端时钟偏差</li>
+    <li>核销后记录 <code>(预约ID, 时间片, 动作)</code>，同一时间片不可重复核销，<strong>防重放</strong></li>
+    <li>短码在客户端本地计算，<strong>无需联网</strong>，门口信号差也能出示</li>
+  </ul>
+
+  <h3>3.2　学生实名注册（名册校验）</h3>
+  <p>系统预置<strong>学生名册</strong>（学号、姓名、楼栋、房号）。学生注册须填写学号、姓名、密码，后端比对名册：</p>
+  <table>
+    <thead><tr><th>校验</th><th>不通过时的提示</th></tr></thead>
+    <tbody>
+      <tr><td>学号是否在名册中</td><td>学号不存在，请联系宿管中心</td></tr>
+      <tr><td>姓名是否与学号匹配</td><td>学号与姓名不匹配</td></tr>
+      <tr><td>该学号是否已注册</td><td>该学号已注册，请直接登录</td></tr>
+    </tbody>
+  </table>
+  <div class="note">
+    校验通过后，<strong>楼栋与房号由系统从名册自动写入，学生不可自行填写</strong>。
+    这样既防止冒充学生占用他人房号，也避免了手填房号出错导致预约推送不到的问题。
+  </div>
+
+  <h3>3.3　时间规则与超时判定</h3>
+  <table>
+    <thead><tr><th>规则</th><th>取值</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>闭校时间</td><td>18:00</td><td>所有访客必须在此之前离校</td></tr>
+      <tr><td>离校提醒</td><td>17:30</td><td>对仍在校内的访客推送提醒</td></tr>
+      <tr><td>超时判定</td><td>18:00 仍在校内</td><td>立即置为异常，自动生成工单，不设缓冲期</td></tr>
+      <tr><td>预约时段</td><td>结束时间 ≤ 17:30</td><td>时段表示"何时到校"，非"停留时长"</td></tr>
+      <tr><td>提前预约</td><td>2 小时 ~ 7 天</td><td>保证处理时间，防止远期占位</td></tr>
+    </tbody>
+  </table>
+
+  <h3>3.4　权限控制</h3>
+  <table>
+    <thead><tr><th>角色</th><th>可访问</th><th>账号来源</th></tr></thead>
+    <tbody>
+      <tr><td>访客 <code>VISITOR</code></td><td>提交/取消预约、查看本人记录、出示凭证</td><td>自助注册</td></tr>
+      <tr><td>学生 <code>STUDENT</code></td><td>确认/拒绝预约、异常上报</td><td>名册校验注册</td></tr>
+      <tr><td>门卫 <code>GUARD</code></td><td>扫码核销、出入登记、异常登记、区域概览</td><td>管理员创建（一门一号）</td></tr>
+      <tr><td>管理员 <code>ADMIN</code></td><td>全部功能</td><td>超级管理员创建</td></tr>
+    </tbody>
+  </table>
+  <div class="note warn">
+    登录成功后服务端签发 Token，后续请求携带 <code>Authorization</code> 头，
+    由拦截器校验角色。审批、账号管理类接口仅 <code>ADMIN</code> 可调用；
+    核销类接口仅 <code>GUARD</code> 与 <code>ADMIN</code> 可调用。
+  </div>
+</section>
+
+<!-- 4 -->
+<section>
+  <h2><span class="num">4</span>预约状态流转</h2>
+  <div class="states">
+    <span class="st blue">待学生确认</span><span class="arrow">→</span>
+    <span class="st blue">待管理员审批</span><span class="arrow">→</span>
+    <span class="st green">已通过</span><span class="arrow">→</span>
+    <span class="st green">进行中</span><span class="arrow">→</span>
+    <span class="st gray">已完成</span>
+  </div>
+  <p style="margin-top:14px">异常分支：</p>
+  <div class="states">
+    <span class="st red">学生拒绝</span>
+    <span class="st red">管理员拒绝</span>
+    <span class="st red">超时未到访</span>
+    <span class="st red">超时未离校</span>
+    <span class="st gray">访客取消</span>
+    <span class="st gray">确认超时作废</span>
+  </div>
+</section>
+
+<!-- 5 -->
+<section>
+  <h2><span class="num">5</span>数据库设计</h2>
+  <table>
+    <thead><tr><th>表名</th><th>说明</th><th>关键字段</th></tr></thead>
+    <tbody>
+      <tr><td><code>users</code></td><td>用户表</td><td>用户名、密码、姓名、电话、角色、楼栋、房号、状态</td></tr>
+      <tr><td><code>student_roster</code></td><td>学生名册</td><td>学号、姓名、楼栋、房号、是否已注册</td></tr>
+      <tr><td><code>appointments</code></td><td>预约单</td><td>访客信息、受访学生、日期时段、事由、状态、凭证密钥</td></tr>
+      <tr><td><code>access_records</code></td><td>通行记录</td><td>预约ID、进校时间、离校时间、门岗、核销人、状态</td></tr>
+      <tr><td><code>visit_log</code></td><td>操作日志</td><td>操作类型、预约ID、操作时间</td></tr>
+      <tr><td><code>exceptions</code></td><td>异常工单</td><td>类型、预约ID、上报人、描述、处理状态、处理人</td></tr>
+      <tr><td><code>blacklist</code></td><td>黑名单</td><td>身份证号、手机号、原因、创建人</td></tr>
+      <tr><td><code>notifications</code></td><td>消息通知</td><td>接收人、标题、内容、类型、是否已读</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- 6 -->
+<section>
+  <h2><span class="num">6</span>接口设计</h2>
+  <table>
+    <thead><tr><th>模块</th><th>接口</th><th>方法</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td rowspan="2">用户</td><td><code>/api/users/register</code></td><td>POST</td><td>注册（学生走名册校验）</td></tr>
+      <tr><td><code>/api/users/login</code></td><td>POST</td><td>登录，返回角色与 Token</td></tr>
+      <tr><td rowspan="5">预约</td><td><code>/api/appointments/apply</code></td><td>POST</td><td>提交预约</td></tr>
+      <tr><td><code>/api/appointments/pending</code></td><td>GET</td><td>待处理列表（按角色区分）</td></tr>
+      <tr><td><code>/api/appointments/confirm/{id}</code></td><td>POST</td><td>学生确认 / 拒绝</td></tr>
+      <tr><td><code>/api/appointments/approve/{id}</code></td><td>POST</td><td>管理员审批</td></tr>
+      <tr><td><code>/api/appointments/qrcode/{id}</code></td><td>GET</td><td>获取凭证密钥</td></tr>
+      <tr><td rowspan="3">通行</td><td><code>/api/gate/verify</code></td><td>POST</td><td>扫码核验并核销</td></tr>
+      <tr><td><code>/api/gate/records</code></td><td>GET</td><td>出入登记记录</td></tr>
+      <tr><td><code>/api/gate/overview</code></td><td>GET</td><td>区域访客概览</td></tr>
+      <tr><td rowspan="2">异常</td><td><code>/api/exceptions</code></td><td>GET / POST</td><td>异常上报与查询</td></tr>
+      <tr><td><code>/api/exceptions/handle/{id}</code></td><td>POST</td><td>异常处置</td></tr>
+      <tr><td rowspan="2">管理</td><td><code>/api/admin/users</code></td><td>GET / POST / PUT</td><td>账号管理（新建、禁用、重置密码）</td></tr>
+      <tr><td><code>/api/admin/blacklist</code></td><td>GET / POST</td><td>黑名单管理</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- 7 -->
+<section>
+  <h2><span class="num">7</span>技术栈</h2>
+  <table>
+    <thead><tr><th>层次</th><th>技术选型</th></tr></thead>
+    <tbody>
+      <tr><td>客户端</td><td>HarmonyOS 6.1 / ArkTS / ArkUI（DevEco Studio）</td></tr>
+      <tr><td>服务端</td><td>Spring Boot 4.0.6 / Spring Data JPA / Spring Security</td></tr>
+      <tr><td>数据库</td><td>MySQL 8.0（utf8mb4）</td></tr>
+      <tr><td>构建</td><td>Maven（后端） / hvigor（客户端）</td></tr>
+      <tr><td>通信</td><td>RESTful API，JSON 数据格式</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<footer>校园访客管理系统 · 实现需求</footer>
+
+</div>
+</body>
+</html>

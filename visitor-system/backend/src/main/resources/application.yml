@@ -1,0 +1,25 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: visitor-system
+  datasource:
+    url: jdbc:mysql://localhost:3306/campus_visitor?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8&allowPublicKeyRetrieval=true
+    username: root
+    password: 123456
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    # 必须为 true，否则 seed.sql 会在 Hibernate 建表之前跑，插数据时表还不存在
+    defer-datasource-initialization: true
+  sql:
+    init:
+      # always + seed.sql 里的 INSERT IGNORE，反复启动也不会插重复
+      mode: always
+      data-locations: classpath:sql/seed.sql
+
+# JWT 配置
+jwt:
+  secret: campusVisitorSecretKey2026CampusVisitorSecretKey2026
