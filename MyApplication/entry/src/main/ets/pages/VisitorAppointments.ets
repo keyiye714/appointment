@@ -43,7 +43,7 @@ export struct VisitorAppointments {
   async loadMyList() {
     const res = await NetworkService.getMyAppointments();
     this.myList = res.ok && res.data ? res.data : [];
-    this.limit = 20;
+    // 轮询会反复走这里，limit 不能重置，否则「加载更多」10 秒后被折回去
   }
 
   openDetail(id: number) {

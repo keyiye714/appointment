@@ -12,8 +12,19 @@ struct AdminTicketPage {
   @State handlingId: number = 0;
   @State handleNote: string = '';
 
+  /** 实时刷新定时器，-1 表示没开 */
+  private pollTimer: number = -1;
+
   async aboutToAppear() {
     await this.load();
+    this.pollTimer = setInterval(() => { this.load(); }, 10000);
+  }
+
+  aboutToDisappear() {
+    if (this.pollTimer !== -1) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = -1;
+    }
   }
 
   onPageShow() {
