@@ -1,3 +1,4 @@
+import { router } from '@kit.ArkUI';
 import { NetworkService } from '../utils/NetworkService';
 import { Appointment } from '../models/Appointment';
 import { statusText, statusColor } from '../utils/AppointmentStatus';
@@ -52,6 +53,19 @@ export struct HostPage {
     return this.allList.filter((a: Appointment) => a.status === status).length;
   }
 
+  /** 最近处理过的 5 条。审批完页面不至于只剩空态，也不用把整页历史铺满 */
+  recentProcessed(): Appointment[] {
+    return this.allList
+      .filter((a: Appointment) => a.status !== 'PENDING_HOST' && a.status !== 'PENDING_ADMIN')
+      .sort((x: Appointment, y: Appointment) => (y.id || 0) - (x.id || 0))
+      .slice(0, 5);
+  }
+
+  openDetail(id: number) {
+    const params: Record<string, number> = { 'id': id };
+    router.pushUrl({ url: 'pages/AppointmentDetailPage', params: params });
+  }
+
   async confirm(id: number) {
     const res = await NetworkService.hostConfirm(id);
     this.getUIContext().showAlertDialog({ message: res.message });
@@ -101,8 +115,15 @@ export struct HostPage {
       Text('来访时间：' + (item.visitDate || '') + ' ' + (item.visitTimeStart || '') + ' - ' + (item.visitTimeEnd || ''))
         .fontSize(13).fontColor('#5E5E66').width('100%')
 
+      Text('访问区域：' + (item.areaName || '-') + '　手机号：' + (item.visitorPhone || '-'))
+        .fontSize(13).fontColor('#5E5E66').width('100%')
+
       Text('来访事由：' + (item.visitReason || '无'))
         .fontSize(13).fontColor('#5E5E66').width('100%')
+
+      Text('查看详情 ›')
+        .fontSize(13).fontColor('#007DFF').width('100%').textAlign(TextAlign.End)
+        .onClick(() => this.openDetail(item.id || 0))
 
       if (item.rejectReason) {
         Text('拒绝理由：' + item.rejectReason)
@@ -187,6 +208,43 @@ export struct HostPage {
             ForEach(this.pendingList, (item: Appointment) => {
               this.appointmentCard(item)
             }, (item: Appointment) => (item.id || 0).toString())
+          }
+
+          // ---------- 最近处理记录：审批完不至于只剩一个空态 ----------
+          Text('最近处理记录')
+            .fontSize(16).fontWeight(FontWeight.Bold).fontColor('#18181A')
+            .width('100%')
+
+          if (this.recentProcessed().length === 0) {
+            Text('确认或拒绝过的预约会留在这里，完整历史见「访客记录」页签')
+              .fontSize(13).fontColor('#8E8E93').width('100%')
+              .padding(16).backgroundColor(Color.White).borderRadius(16)
+          } else {
+            Column({ space: 1 }) {
+              ForEach(this.recentProcessed(), (item: Appointment) => {
+                Row({ space: 10 }) {
+                  Column({ space: 4 }) {
+                    Text(item.visitorName || '未知访客')
+                      .fontSize(15).fontWeight(FontWeight.Medium).fontColor('#18181A')
+                    Text((item.visitDate || '') + ' ' + (item.visitTimeStart || '')
+                      + '　' + (item.visitReason || '无'))
+                      .fontSize(12).fontColor('#8E8E93')
+                  }
+                  .layoutWeight(1).alignItems(HorizontalAlign.Start)
+
+                  Text(statusText(item.status))
+                    .fontSize(12).fontColor(statusColor(item.status))
+                  Text('详情 ›').fontSize(12).fontColor('#007DFF')
+                    .onClick(() => this.openDetail(item.id || 0))
+                }
+                .width('100%').padding(14).backgroundColor(Color.White)
+              }, (item: Appointment) => (item.id || 0).toString() + (item.status || ''))
+            }
+            .width('100%').borderRadius(16).clip(true)
+            .backgroundColor(Color.White)
+
+            Text('全部记录见「访客记录」页签')
+              .fontSize(12).fontColor('#8E8E93').width('100%')
           }
 
           // ---------- 异常上报 ----------

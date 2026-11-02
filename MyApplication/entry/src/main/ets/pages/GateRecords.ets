@@ -1,3 +1,4 @@
+import { router } from '@kit.ArkUI';
 import { NetworkService, AccessRecord } from '../utils/NetworkService';
 
 /**
@@ -10,6 +11,8 @@ export struct GateRecords {
   @Prop @Watch('onTick') tick: number = 0;
 
   @State records: AccessRecord[] = [];
+  /** 一屏 20 条，多的点「加载更多」 */
+  @State limit: number = 20;
 
   async aboutToAppear() {
     await this.loadList();
@@ -22,6 +25,7 @@ export struct GateRecords {
   async loadList() {
     const res = await NetworkService.getGateRecords();
     this.records = res.ok && res.data ? res.data : [];
+    this.limit = 20;
   }
 
   fmt(t: string): string {
@@ -29,6 +33,14 @@ export struct GateRecords {
       return '-';
     }
     return t.replace('T', ' ').substring(0, 16);
+  }
+
+  openDetail(appointmentId: number) {
+    if (!appointmentId) {
+      return;
+    }
+    const params: Record<string, number> = { 'id': appointmentId };
+    router.pushUrl({ url: 'pages/AppointmentDetailPage', params: params });
   }
 
   statusText(status: string): string {
@@ -55,24 +67,40 @@ export struct GateRecords {
             }
             .width('100%').padding(40)
           } else {
-            ForEach(this.records, (item: AccessRecord) => {
+            ForEach(this.records.slice(0, this.limit), (item: AccessRecord) => {
               Column({ space: 6 }) {
                 Row() {
-                  Text('预约 #' + item.appointmentId)
+                  Text(item.visitorName || ('预约 #' + item.appointmentId))
                     .fontSize(15).fontWeight(FontWeight.Bold).fontColor('#18181A')
                   Text(this.statusText(item.status))
                     .fontSize(12).fontColor(this.statusColor(item.status))
                 }
                 .width('100%').justifyContent(FlexAlign.SpaceBetween)
 
+                Text('受访人：' + (item.hostName || '-') + '　区域：' + (item.areaName || '-'))
+                  .fontSize(13).fontColor('#5E5E66').width('100%')
+                Text('预约时段：' + (item.visitDate || '-') + ' ' + (item.visitTimeStart || '-')
+                  + ' - ' + (item.visitTimeEnd || '-'))
+                  .fontSize(12).fontColor('#8E8E93').width('100%')
                 Text('进校：' + this.fmt(item.enterTime) + '　离校：' + this.fmt(item.exitTime))
                   .fontSize(13).fontColor('#5E5E66').width('100%')
                 Text('门岗：' + (item.gateName || '-') + '　操作员：' + (item.operatorName || '-'))
                   .fontSize(12).fontColor('#8E8E93').width('100%')
+
+                Text('查看预约详情 ›')
+                  .fontSize(13).fontColor('#007DFF').width('100%').textAlign(TextAlign.End)
+                  .onClick(() => this.openDetail(item.appointmentId))
               }
               .width('100%').padding(14).backgroundColor(Color.White).borderRadius(14)
               .alignItems(HorizontalAlign.Start)
-            })
+            }, (item: AccessRecord) => item.id.toString() + item.status + (item.exitTime || ''))
+
+            if (this.records.length > this.limit) {
+              Button('加载更多（还有 ' + (this.records.length - this.limit) + ' 条）')
+                .width('100%').height(44).fontSize(14)
+                .backgroundColor(Color.White).fontColor('#007DFF')
+                .onClick(() => this.limit += 20)
+            }
           }
         }
         .width('92%').padding({ top: 16, bottom: 40 })

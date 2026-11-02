@@ -41,6 +41,15 @@ export interface AccessRecord {
   status: string;
   gateName: string;
   operatorName: string;
+  /** 以下由后端按 appointmentId 关联预约单填充 */
+  visitorName?: string;
+  visitorPhone?: string;
+  hostName?: string;
+  areaName?: string;
+  visitDate?: string;
+  visitTimeStart?: string;
+  visitTimeEnd?: string;
+  appointmentStatus?: string;
 }
 
 export interface ExceptionTicket {
@@ -53,6 +62,7 @@ export interface ExceptionTicket {
   handler: string;
   handleNote: string;
   createdAt: string;
+  handledAt?: string;
 }
 
 export interface AppNotification {
@@ -296,6 +306,31 @@ export class NetworkService {
     return NetworkService.get<Appointment[]>('/api/appointments/history');
   }
 
+  /** 单条预约详情，四角色共用（后端按角色判可见性） */
+  static getAppointment(id: number): Promise<ApiResult<Appointment>> {
+    return NetworkService.get<Appointment>('/api/appointments/' + id);
+  }
+
+  static adminCreateAppointment(app: Appointment): Promise<ApiResult<Appointment>> {
+    return NetworkService.request<Appointment, Appointment>(
+      '/api/appointments/admin/create', http.RequestMethod.POST, app);
+  }
+
+  static adminUpdateAppointment(id: number, app: Appointment): Promise<ApiResult<Record<string, string>>> {
+    return NetworkService.request<Record<string, string>, Appointment>(
+      '/api/appointments/admin/' + id, http.RequestMethod.PUT, app);
+  }
+
+  static adminDeleteAppointment(id: number): Promise<ApiResult<Record<string, string>>> {
+    return NetworkService.del<Record<string, string>>('/api/appointments/admin/' + id);
+  }
+
+  /** 超时未离校等特殊情况，门卫按预约 id 直接登记离校，不用动态码 */
+  static exitByAppointment(appointmentId: number, gateName: string): Promise<ApiResult<Record<string, string>>> {
+    const body: Record<string, string> = { 'gateName': gateName };
+    return NetworkService.post<Record<string, string>>('/api/gate/exit/' + appointmentId, body);
+  }
+
   static cancelAppointment(id: number): Promise<ApiResult<Record<string, string>>> {
     return NetworkService.post<Record<string, string>>('/api/appointments/cancel/' + id);
   }
@@ -416,6 +451,15 @@ export class NetworkService {
     return NetworkService.post<Record<string, string>>('/api/roster', body);
   }
 
+  /** 只改资料，编号（登录账号）不允许改 */
+  static updateRoster(id: number, name: string, type: string,
+                      building: string, room: string): Promise<ApiResult<Record<string, string>>> {
+    const body: Record<string, string> = {
+      'name': name, 'type': type, 'building': building, 'room': room
+    };
+    return NetworkService.put<Record<string, string>>('/api/roster/' + id, body);
+  }
+
   static deleteRoster(id: number): Promise<ApiResult<Record<string, string>>> {
     return NetworkService.del<Record<string, string>>('/api/roster/' + id);
   }
@@ -518,6 +562,22 @@ export class NetworkService {
   static toggleUser(username: string): Promise<ApiResult<Record<string, string>>> {
     return NetworkService.post<Record<string, string>>(
       '/api/users/toggle-status?username=' + encodeURIComponent(username));
+  }
+
+  static resetPassword(username: string, password: string): Promise<ApiResult<Record<string, string>>> {
+    const body: Record<string, string> = { 'username': username, 'password': password };
+    return NetworkService.post<Record<string, string>>('/api/users/reset-password', body);
+  }
+
+  /** 本人改密码，后端会吊销当前 token，改完要重新登录 */
+  static changePassword(oldPassword: string, newPassword: string): Promise<ApiResult<Record<string, string>>> {
+    const body: Record<string, string> = { 'oldPassword': oldPassword, 'newPassword': newPassword };
+    return NetworkService.post<Record<string, string>>('/api/users/change-password', body);
+  }
+
+  /** 退出登录，让后端吊销当前 token */
+  static logout(): Promise<ApiResult<Record<string, string>>> {
+    return NetworkService.post<Record<string, string>>('/api/users/logout', {});
   }
 
   // ==================== 管理员：操作日志 ====================

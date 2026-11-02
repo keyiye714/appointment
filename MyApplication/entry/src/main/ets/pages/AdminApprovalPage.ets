@@ -1,6 +1,8 @@
+import { router } from '@kit.ArkUI';
 import { NetworkService, VisitorProfile, ProfileTicket } from '../utils/NetworkService';
 import { Appointment } from '../models/Appointment';
 import { PageHeader } from './PageHeader';
+import { statusText, statusColor } from '../utils/AppointmentStatus';
 
 /**
  * 预约审批。管理员工作台点「预约审批」进来。
@@ -12,6 +14,8 @@ import { PageHeader } from './PageHeader';
 @Component
 struct AdminApprovalPage {
   @State pendingList: Appointment[] = [];
+  /** 最近处理过的 5 条，审批完页面不至于全空 */
+  @State processed: Appointment[] = [];
   @State rejectingId: number = 0;
   @State rejectReason: string = '';
 
@@ -36,6 +40,18 @@ struct AdminApprovalPage {
     const res = await NetworkService.getAdminPending();
     this.pendingList = res.ok && res.data ? res.data : [];
     await this.checkBlacklist();
+
+    const all = await NetworkService.getAllAppointments('');
+    if (all.ok && all.data) {
+      this.processed = all.data
+        .filter((a: Appointment) => a.status !== 'PENDING_ADMIN' && a.status !== 'PENDING_HOST')
+        .slice(0, 5);
+    }
+  }
+
+  openDetail(id: number) {
+    const params: Record<string, number> = { 'id': id };
+    router.pushUrl({ url: 'pages/AppointmentDetailPage', params: params });
   }
 
   /**
@@ -152,7 +168,7 @@ struct AdminApprovalPage {
                   .width('100%').padding(8).backgroundColor('#FFEBEE').borderRadius(8)
                 }
 
-                Text('手机号：' + (item.visitorPhone || '-'))
+                Text('手机号：' + (item.visitorPhone || '-') + '　身份证：' + (item.visitorIdCard || '-'))
                   .fontSize(13).fontColor('#5E5E66').width('100%')
                 Text('受访人：' + (item.hostName || '-') + '（' + (item.dormBuilding || '')
                   + ' ' + (item.dormRoom || '') + '）')
@@ -160,8 +176,14 @@ struct AdminApprovalPage {
                 Text('来访时间：' + (item.visitDate || '') + ' ' + (item.visitTimeStart || '')
                   + ' - ' + (item.visitTimeEnd || ''))
                   .fontSize(13).fontColor('#5E5E66').width('100%')
+                Text('访问区域：' + (item.areaName || '-'))
+                  .fontSize(13).fontColor('#5E5E66').width('100%')
                 Text('来访事由：' + (item.visitReason || '无'))
                   .fontSize(13).fontColor('#5E5E66').width('100%')
+
+                Text('查看详情 ›')
+                  .fontSize(13).fontColor('#007DFF').width('100%').textAlign(TextAlign.End)
+                  .onClick(() => this.openDetail(item.id || 0))
 
                 // ---------- 访客底细 ----------
                 Button(this.profileFor === item.visitorPhone ? '收起访客底细' : '查看访客底细')
@@ -238,6 +260,40 @@ struct AdminApprovalPage {
               .alignItems(HorizontalAlign.Start)
               .shadow({ radius: 6, color: '#0A000000', offsetX: 0, offsetY: 2 })
             }, (item: Appointment) => (item.id || 0).toString())
+          }
+
+          // ---------- 最近处理记录：审批完不至于只剩一个空态 ----------
+          Text('最近处理记录')
+            .fontSize(16).fontWeight(FontWeight.Bold).fontColor('#18181A')
+            .width('100%')
+
+          if (this.processed.length === 0) {
+            Text('处理过的预约会留在这里，完整列表见「全部预约」')
+              .fontSize(13).fontColor('#8E8E93').width('100%')
+              .padding(16).backgroundColor(Color.White).borderRadius(16)
+          } else {
+            Column({ space: 1 }) {
+              ForEach(this.processed, (item: Appointment) => {
+                Row({ space: 10 }) {
+                  Column({ space: 4 }) {
+                    Text(item.visitorName || '未知访客')
+                      .fontSize(15).fontWeight(FontWeight.Medium).fontColor('#18181A')
+                    Text((item.visitDate || '') + ' ' + (item.visitTimeStart || '')
+                      + '　受访人 ' + (item.hostName || '-'))
+                      .fontSize(12).fontColor('#8E8E93')
+                  }
+                  .layoutWeight(1).alignItems(HorizontalAlign.Start)
+
+                  Text(statusText(item.status))
+                    .fontSize(12).fontColor(statusColor(item.status))
+                  Text('详情 ›').fontSize(12).fontColor('#007DFF')
+                    .onClick(() => this.openDetail(item.id || 0))
+                }
+                .width('100%').padding(14).backgroundColor(Color.White)
+              }, (item: Appointment) => (item.id || 0).toString() + (item.status || ''))
+            }
+            .width('100%').borderRadius(16).clip(true)
+            .backgroundColor(Color.White)
           }
         }
         .width('92%').padding({ top: 16, bottom: 40 })

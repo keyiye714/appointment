@@ -1,3 +1,4 @@
+import { router } from '@kit.ArkUI';
 import { NetworkService, StatusCount, NameCount, DayCount, VisitorRank } from '../utils/NetworkService';
 import { PageHeader } from './PageHeader';
 import { MetricCell } from './MetricCell';
@@ -66,7 +67,12 @@ struct AdminStatsPage {
     this.loading = false;
   }
 
-  /** 一组数字里的最大值，条形图拿它当满格。全是 0 时给 1，免得除零 */
+  /** 从状态分布点进去，看这个状态的全部预约 */
+  openStatus(status: string) {
+    const params: Record<string, string> = { 'status': status };
+    router.pushUrl({ url: 'pages/AdminAppointmentsPage', params: params });
+  }
+
   maxOf(values: number[]): number {
     let max = 1;
     values.forEach((v: number) => {
@@ -161,7 +167,7 @@ struct AdminStatsPage {
               } else {
                 ForEach(this.byStatus, (s: StatusCount) => {
                   this.bar(statusText(s.status), s.count,
-                    this.maxOf(this.byStatus.map((x: StatusCount) => x.count)), '#007DFF')
+                    this.maxOf(this.byStatus.map((x: StatusCount) => x.count)), '#007DFF', s.status)
                 }, (s: StatusCount) => s.status + s.count)
               }
             }
@@ -176,7 +182,7 @@ struct AdminStatsPage {
               } else {
                 ForEach(this.byArea, (a: NameCount) => {
                   this.bar(a.name, a.count,
-                    this.maxOf(this.byArea.map((x: NameCount) => x.count)), '#00B578')
+                    this.maxOf(this.byArea.map((x: NameCount) => x.count)), '#00B578', '')
                 }, (a: NameCount) => a.name + a.count)
               }
             }
@@ -222,7 +228,7 @@ struct AdminStatsPage {
   }
 
   @Builder
-  bar(label: string, count: number, max: number, color: string) {
+  bar(label: string, count: number, max: number, color: string, status: string) {
     Row({ space: 10 }) {
       Text(label).fontSize(13).fontColor('#5E5E66').width(80).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
       Column() {
@@ -234,8 +240,16 @@ struct AdminStatsPage {
       }
       .layoutWeight(1).alignItems(HorizontalAlign.Start)
       Text(count.toString()).fontSize(13).fontColor('#18181A').width(34).textAlign(TextAlign.End)
+      if (status) {
+        Text('›').fontSize(14).fontColor('#C7C7CC')
+      }
     }
-    .width('100%')
+    .width('100%').padding({ top: 4, bottom: 4 })
+    .onClick(() => {
+      if (status) {
+        this.openStatus(status);
+      }
+    })
   }
 
   @Builder

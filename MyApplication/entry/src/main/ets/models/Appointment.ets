@@ -9,6 +9,8 @@ export class Appointment {
   hostUsername: string = '';
   /** 访问区域 id，指向 areas 表。由访客自选，与受访人住处无关 */
   areaId?: number;
+  /** 区域名称，后端按 areaId 反查后返回 */
+  areaName?: string;
   dormBuilding: string;
   dormRoom: string;
   visitReason: string;
@@ -19,6 +21,7 @@ export class Appointment {
   passCode?: string;
   rejectReason?: string;
   username: string = '';
+  createdAt?: string;
 
   constructor(
     visitorName: string = '',

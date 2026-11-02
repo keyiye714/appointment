@@ -7,6 +7,8 @@ import { HostAppointments } from './HostAppointments';
 import { AdminPage } from './AdminPage';
 import { GatePage } from './GatePage';
 import { GateRecords } from './GateRecords';
+import { Appointment } from '../models/Appointment';
+import { MetricCell } from './MetricCell';
 
 /**
  * 登录后的主壳。四种角色共用同一个底部导航栏，只有首页的内容按角色不同——
@@ -25,6 +27,14 @@ struct MainPage {
   @State building: string = AppStorage.get<string>('dormBuilding') || '';
   @State room: string = AppStorage.get<string>('dormRoom') || '';
   @State notices: AppNotification[] = [];
+  /** 「我的」页里的修改密码表单 */
+  @State changingPwd: boolean = false;
+  @State oldPwd: string = '';
+  @State newPwd: string = '';
+  /** 「我的」页的数据概览，按角色拉不同接口 */
+  @State statA: number = 0;
+  @State statB: number = 0;
+  @State statC: number = 0;
   /**
    * 每次切页签 +1，传给记录页触发重新拉取。
    * 记录页的数据会被首页那个组件改动（提交预约、确认访客、核销），
@@ -50,6 +60,124 @@ struct MainPage {
     if (res.ok && res.data) {
       this.notices = res.data;
     }
+  }
+
+  /**
+   * 「我的」页那三个数字。各角色能拿到的接口不一样，就地算，
+   * 不为了这一块再给后端加汇总接口。
+   */
+  async loadProfileStats() {
+    if (this.role === 'VISITOR') {
+      const res = await NetworkService.getMyAppointments();
+      if (res.ok && res.data) {
+        const list: Appointment[] = res.data;
+        this.statA = list.length;
+        this.statB = list.filter((a: Appointment) => a.status === 'APPROVED' || a.status === 'INSIDE').length;
+        this.statC = list.filter((a: Appointment) => a.status === 'FINISHED').length;
+      }
+    } else if (this.role === 'HOST') {
+      const res = await NetworkService.getHostAll();
+      if (res.ok && res.data) {
+        const list: Appointment[] = res.data;
+        this.statA = list.filter((a: Appointment) => a.status === 'PENDING_HOST').length;
+        this.statB = list.filter((a: Appointment) =>
+          a.status === 'PENDING_ADMIN' || a.status === 'APPROVED' || a.status === 'INSIDE').length;
+        this.statC = list.filter((a: Appointment) => a.status === 'FINISHED').length;
+      }
+    } else if (this.role === 'GUARD') {
+      const res = await NetworkService.getGateOverview();
+      if (res.ok && res.data) {
+        this.statA = res.data.todayEnter;
+        this.statB = res.data.todayExit;
+        this.statC = res.data.insideCount;
+      }
+    } else {
+      const res = await NetworkService.getAdminStats();
+      if (res.ok && res.data) {
+        this.statA = res.data.overview.totalAppointments;
+        this.statB = res.data.overview.pendingAdmin;
+        this.statC = res.data.overview.openTickets;
+      }
+    }
+  }
+
+  private statLabels(): string[] {
+    if (this.role === 'HOST') {
+      return ['待我确认', '已通过', '已完成'];
+    }
+    if (this.role === 'GUARD') {
+      return ['今日进校', '今日离校', '校内访客'];
+    }
+    if (this.role === 'ADMIN') {
+      return ['全部预约', '待终审', '待处理工单'];
+    }
+    return ['累计预约', '可通行', '已完成'];
+  }
+
+  private roleHint(): string {
+    if (this.role === 'HOST') {
+      return '访客提交预约后需要你先确认，确认后由管理员终审。';
+    }
+    if (this.role === 'GUARD') {
+      return '核销访客通行码，登记进出校，上报现场异常。';
+    }
+    if (this.role === 'ADMIN') {
+      return '负责预约终审、名册与区域维护、异常工单处理。';
+    }
+    return '你可以发起来访预约，预约通过后凭动态通行码进校。';
+  }
+
+  private unreadCount(): number {
+    return this.notices.filter((n: AppNotification) => !n.read).length;
+  }
+
+  /** 点开即已读。后端没有未读数接口，标完直接重拉列表 */
+  async markRead(n: AppNotification) {
+    if (n.read) {
+      return;
+    }
+    const res = await NetworkService.markNoticeRead(n.id);
+    if (res.ok) {
+      await this.loadNotices();
+    }
+  }
+
+  async markAllRead() {
+    const unread = this.notices.filter((n: AppNotification) => !n.read);
+    for (const n of unread) {
+      await NetworkService.markNoticeRead(n.id);
+    }
+    await this.loadNotices();
+  }
+
+  async submitChangePwd() {
+    if (!this.oldPwd || !this.newPwd) {
+      this.getUIContext().showAlertDialog({ message: '原密码和新密码都不能为空' });
+      return;
+    }
+    if (this.newPwd.length < 6) {
+      this.getUIContext().showAlertDialog({ message: '新密码至少 6 位' });
+      return;
+    }
+    const res = await NetworkService.changePassword(this.oldPwd, this.newPwd);
+    if (res.ok) {
+      // 后端改密后会把当前 token 吊销，本地也得清掉再回登录页
+      this.oldPwd = '';
+      this.newPwd = '';
+      this.changingPwd = false;
+      AppStorage.delete('token');
+      AppStorage.delete('userRole');
+      router.replaceUrl({ url: 'pages/LoginPage' });
+    } else {
+      this.getUIContext().showAlertDialog({ message: res.message });
+    }
+  }
+
+  async doLogout() {
+    await NetworkService.logout();
+    AppStorage.delete('token');
+    AppStorage.delete('userRole');
+    router.replaceUrl({ url: 'pages/LoginPage' });
   }
 
   private roleText(): string {
@@ -86,6 +214,10 @@ struct MainPage {
   /** 「消息」页签的下标，同样跟着角色算 */
   private noticeIndex(): number {
     return this.hasRecordTab() ? 2 : 1;
+  }
+
+  private profileIndex(): number {
+    return this.noticeIndex() + 1;
   }
 
   /** 后端给的是 2026-10-24T14:30:00，界面上只留到分钟 */
@@ -125,7 +257,7 @@ struct MainPage {
 
         TabContent() {
           this.NoticeTab()
-        }.tabBar('消息')
+        }.tabBar(this.NoticeTabBar())
 
         TabContent() {
           this.ProfileTab()
@@ -142,6 +274,10 @@ struct MainPage {
         // 别人刚发来的通知要重启 App 才看得到
         if (index === this.noticeIndex()) {
           this.loadNotices();
+        }
+        // 预约 / 核销随时会变，进「我的」时重新算一次概览
+        if (index === this.profileIndex()) {
+          this.loadProfileStats();
         }
       })
     }
@@ -162,31 +298,63 @@ struct MainPage {
   }
 
   @Builder
+  NoticeTabBar() {
+    Column() {
+      Badge({
+        value: this.unreadCount() > 0 ? this.unreadCount().toString() : '',
+        position: BadgePosition.RightTop,
+        style: { badgeSize: 14, fontSize: 9, badgeColor: '#FF3B30' }
+      }) {
+        Text('消息').fontSize(14).fontColor('#5E5E66')
+      }
+    }
+    .width('100%').height('100%').justifyContent(FlexAlign.Center)
+  }
+
+  @Builder
   NoticeTab() {
     Column() {
       if (this.notices.length === 0) {
         Column({ space: 12 }) {
           SymbolGlyph($r('sys.symbol.doc_text')).fontSize(50).fontColor(['#D1D1D6'])
           Text('暂无消息').fontColor('#8E8E93')
+          Text('预约进展、审批结果、异常处理都会推到这里').fontSize(12).fontColor('#C7C7CC')
         }
         .width('100%').padding(40)
       } else {
         Scroll() {
           Column({ space: 12 }) {
+            Row() {
+              Text('共 ' + this.notices.length + ' 条，' + this.unreadCount() + ' 条未读')
+                .fontSize(12).fontColor('#8E8E93').layoutWeight(1)
+              if (this.unreadCount() > 0) {
+                Text('全部已读').fontSize(12).fontColor('#007DFF')
+                  .onClick(() => this.markAllRead())
+              }
+            }
+            .width('100%')
+
             ForEach(this.notices, (n: AppNotification) => {
               Column({ space: 6 }) {
-                Row() {
+                Row({ space: 6 }) {
+                  if (!n.read) {
+                    Circle({ width: 7, height: 7 }).fill('#FF3B30')
+                  }
                   Text(n.title).fontSize(15).fontWeight(FontWeight.Bold).fontColor('#18181A')
+                    .layoutWeight(1)
                   Text(this.shortTime(n.createdAt)).fontSize(12).fontColor('#8E8E93')
                 }
-                .width('100%').justifyContent(FlexAlign.SpaceBetween)
+                .width('100%')
 
-                Text(n.content).fontSize(13).fontColor('#5E5E66').width('100%')
+                Text(n.content).fontSize(13).fontColor(n.read ? '#8E8E93' : '#5E5E66').width('100%')
               }
-              .width('100%').padding(16).backgroundColor(Color.White).borderRadius(16)
+              .width('100%').padding(16)
+              .backgroundColor(n.read ? Color.White : '#F0F6FF')
+              .borderRadius(16)
               .alignItems(HorizontalAlign.Start)
               .shadow({ radius: 6, color: '#0A000000', offsetX: 0, offsetY: 2 })
-            })
+              .onClick(() => this.markRead(n))
+            }, (n: AppNotification) => n.id.toString() + (n.read ? 'r' : 'u'))
           }
           .width('92%').padding({ bottom: 30 })
         }
@@ -209,6 +377,19 @@ struct MainPage {
         }
         .width('100%').padding(24).backgroundColor(Color.White).borderRadius(20)
 
+        // ---------- 我的数据 ----------
+        Column({ space: 10 }) {
+          Text('我的数据').fontSize(15).fontWeight(FontWeight.Bold).width('100%')
+          Row() {
+            MetricCell({ label: this.statLabels()[0], value: this.statA.toString(), color: '#007DFF', pad: 6 })
+            MetricCell({ label: this.statLabels()[1], value: this.statB.toString(), color: '#00B578', pad: 6 })
+            MetricCell({ label: this.statLabels()[2], value: this.statC.toString(), color: '#8E8E93', pad: 6 })
+          }
+          .width('100%')
+        }
+        .width('100%').padding(18).backgroundColor(Color.White).borderRadius(20)
+        .alignItems(HorizontalAlign.Start)
+
         Column() {
           this.InfoRow('登录账号', this.account)
           Divider().color('#F1F3F5')
@@ -220,15 +401,54 @@ struct MainPage {
         }
         .width('100%').padding({ left: 16, right: 16 }).backgroundColor(Color.White).borderRadius(20)
 
+        // ---------- 修改密码 ----------
+        if (this.changingPwd) {
+          Column({ space: 12 }) {
+            Text('修改登录密码').fontSize(15).fontWeight(FontWeight.Bold).width('100%')
+            TextInput({ placeholder: '原密码', text: this.oldPwd })
+              .type(InputType.Password)
+              .onChange((v: string) => this.oldPwd = v)
+              .backgroundColor('#F7F7F7')
+            TextInput({ placeholder: '新密码（至少 6 位）', text: this.newPwd })
+              .type(InputType.Password)
+              .onChange((v: string) => this.newPwd = v)
+              .backgroundColor('#F7F7F7')
+            Row({ space: 12 }) {
+              Button('确认修改').fontSize(14).height(40).layoutWeight(1)
+                .onClick(() => this.submitChangePwd())
+              Button('取消').fontSize(14).height(40).layoutWeight(1)
+                .backgroundColor('#F1F3F5').fontColor('#5E5E66')
+                .onClick(() => { this.changingPwd = false; this.oldPwd = ''; this.newPwd = ''; })
+            }
+            .width('100%')
+          }
+          .width('100%').padding(18).backgroundColor(Color.White).borderRadius(20)
+          .alignItems(HorizontalAlign.Start)
+        } else {
+          Button('修改登录密码')
+            .width('100%').height(48).fontSize(15)
+            .backgroundColor(Color.White).fontColor('#007DFF').borderRadius(24)
+            .onClick(() => this.changingPwd = true)
+        }
+
         Button('退出登录')
           .width('100%').height(50).backgroundColor(Color.White).fontColor('#FF3B30')
           .borderRadius(24)
-          .onClick(() => {
-            // token 一并清掉，否则退回登录页后旧凭证还能用
-            AppStorage.delete('token');
-            AppStorage.delete('userRole');
-            router.replaceUrl({ url: 'pages/LoginPage' });
-          })
+          .onClick(() => this.doLogout())
+
+        // ---------- 使用说明（放最底部，别把操作按钮挤出首屏） ----------
+        Column({ space: 10 }) {
+          Text('使用说明').fontSize(15).fontWeight(FontWeight.Bold).width('100%')
+          Text(this.roleHint()).fontSize(13).fontColor('#5E5E66').width('100%')
+          Divider().color('#F1F3F5')
+          Text('· 预约需受访人确认、管理员审批，通过后方可进校').fontSize(12).fontColor('#8E8E93').width('100%')
+          Text('· 动态通行码每 60 秒刷新，请勿截图转发他人').fontSize(12).fontColor('#8E8E93').width('100%')
+          Text('· 离校时请到门岗核销，超时未离校会产生异常提醒').fontSize(12).fontColor('#8E8E93').width('100%')
+          Divider().color('#F1F3F5')
+          this.InfoRow('系统版本', 'v1.0.0')
+        }
+        .width('100%').padding(18).backgroundColor(Color.White).borderRadius(20)
+        .alignItems(HorizontalAlign.Start)
       }
       .width('92%').padding({ bottom: 30 })
     }

@@ -17,8 +17,16 @@ struct AdminRosterPage {
   @State adding: boolean = false;
   @State newCode: string = '';
   @State newName: string = '';
+  @State newType: string = 'STUDENT';
   @State newBuilding: string = '';
   @State newRoom: string = '';
+
+  /** 正在编辑哪条，0 表示没有。编号是登录账号，不跟着改 */
+  @State editingId: number = 0;
+  @State editName: string = '';
+  @State editType: string = 'STUDENT';
+  @State editBuilding: string = '';
+  @State editRoom: string = '';
 
   async aboutToAppear() {
     await this.load();
@@ -67,7 +75,7 @@ struct AdminRosterPage {
       return;
     }
     const res = await NetworkService.createRoster(
-      this.newCode, this.newName, 'STUDENT', this.newBuilding, this.newRoom);
+      this.newCode, this.newName, this.newType, this.newBuilding, this.newRoom);
     this.getUIContext().showAlertDialog({ message: res.ok ? '已添加到名册' : res.message });
     if (res.ok) {
       this.newCode = '';
@@ -82,6 +90,28 @@ struct AdminRosterPage {
     const res = await NetworkService.deleteRoster(item.id);
     this.getUIContext().showAlertDialog({ message: res.ok ? '已删除' : res.message });
     await this.load();
+  }
+
+  startEdit(item: RosterItem) {
+    this.editingId = item.id;
+    this.editName = item.name || '';
+    this.editType = item.type === 'STAFF' ? 'STAFF' : 'STUDENT';
+    this.editBuilding = item.building || '';
+    this.editRoom = item.room || '';
+  }
+
+  async saveEdit() {
+    if (!this.editName) {
+      this.getUIContext().showAlertDialog({ message: '姓名不能为空' });
+      return;
+    }
+    const res = await NetworkService.updateRoster(
+      this.editingId, this.editName, this.editType, this.editBuilding, this.editRoom);
+    this.getUIContext().showAlertDialog({ message: res.ok ? '已保存' : res.message });
+    if (res.ok) {
+      this.editingId = 0;
+      await this.load();
+    }
   }
 
   build() {
@@ -116,6 +146,18 @@ struct AdminRosterPage {
                 .onChange((v: string) => this.newCode = v).backgroundColor('#F7F7F7')
               TextInput({ placeholder: '姓名', text: this.newName })
                 .onChange((v: string) => this.newName = v).backgroundColor('#F7F7F7')
+              Row({ space: 10 }) {
+                ForEach(['STUDENT', 'STAFF'], (t: string) => {
+                  Text(t === 'STAFF' ? '教职工' : '学生')
+                    .fontSize(13)
+                    .padding({ left: 16, right: 16, top: 7, bottom: 7 })
+                    .borderRadius(16)
+                    .backgroundColor(this.newType === t ? '#007DFF' : '#F1F3F5')
+                    .fontColor(this.newType === t ? Color.White : '#5E5E66')
+                    .onClick(() => this.newType = t)
+                }, (t: string) => t)
+              }
+              .width('100%')
               Row({ space: 12 }) {
                 TextInput({ placeholder: '楼栋，例如 A栋', text: this.newBuilding })
                   .onChange((v: string) => this.newBuilding = v)
@@ -174,11 +216,52 @@ struct AdminRosterPage {
                   .fontSize(13).fontColor('#5E5E66').width('100%')
 
                 // 已注册的人不给删——账号还在，删了名册会对不上（后端也会拦）
-                if (!item.registered) {
-                  Button('移出名册')
-                    .fontSize(12).height(32).width('100%')
-                    .backgroundColor('#FFEBEE').fontColor('#D32F2F')
-                    .onClick(() => this.remove(item))
+                if (this.editingId === item.id) {
+                  TextInput({ placeholder: '姓名', text: this.editName })
+                    .onChange((v: string) => this.editName = v).backgroundColor('#F7F7F7')
+                  Row({ space: 10 }) {
+                    ForEach(['STUDENT', 'STAFF'], (t: string) => {
+                      Text(t === 'STAFF' ? '教职工' : '学生')
+                        .fontSize(12)
+                        .padding({ left: 14, right: 14, top: 6, bottom: 6 })
+                        .borderRadius(14)
+                        .backgroundColor(this.editType === t ? '#007DFF' : '#F1F3F5')
+                        .fontColor(this.editType === t ? Color.White : '#5E5E66')
+                        .onClick(() => this.editType = t)
+                    }, (t: string) => 'e' + t)
+                  }
+                  .width('100%')
+                  Row({ space: 12 }) {
+                    TextInput({ placeholder: '楼栋', text: this.editBuilding })
+                      .onChange((v: string) => this.editBuilding = v)
+                      .backgroundColor('#F7F7F7').layoutWeight(1)
+                    TextInput({ placeholder: '房间号', text: this.editRoom })
+                      .onChange((v: string) => this.editRoom = v)
+                      .backgroundColor('#F7F7F7').layoutWeight(1)
+                  }
+                  .width('100%')
+                  Row({ space: 12 }) {
+                    Button('保存').fontSize(13).height(36).layoutWeight(1)
+                      .onClick(() => this.saveEdit())
+                    Button('取消').fontSize(13).height(36).layoutWeight(1)
+                      .backgroundColor('#F1F3F5').fontColor('#5E5E66')
+                      .onClick(() => this.editingId = 0)
+                  }
+                  .width('100%')
+                } else {
+                  Row({ space: 12 }) {
+                    Button('编辑资料')
+                      .fontSize(12).height(32).layoutWeight(1)
+                      .backgroundColor('#E8F1FF').fontColor('#007DFF')
+                      .onClick(() => this.startEdit(item))
+                    if (!item.registered) {
+                      Button('移出名册')
+                        .fontSize(12).height(32).layoutWeight(1)
+                        .backgroundColor('#FFEBEE').fontColor('#D32F2F')
+                        .onClick(() => this.remove(item))
+                    }
+                  }
+                  .width('100%')
                 }
               }
               .width('100%').padding(16).backgroundColor(Color.White).borderRadius(16)

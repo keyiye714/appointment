@@ -1,5 +1,7 @@
+import { router } from '@kit.ArkUI';
 import { NetworkService } from '../utils/NetworkService';
 import { Appointment } from '../models/Appointment';
+import { statusText, statusColor } from '../utils/AppointmentStatus';
 
 /**
  * 受访人的「访客记录」页签，从 HostPage 里拆出来。
@@ -11,6 +13,8 @@ export struct HostAppointments {
   @Prop @Watch('onTick') tick: number = 0;
 
   @State allList: Appointment[] = [];
+  /** 一屏 20 条，多的点「加载更多」 */
+  @State limit: number = 20;
 
   async aboutToAppear() {
     await this.loadList();
@@ -23,25 +27,12 @@ export struct HostAppointments {
   async loadList() {
     const res = await NetworkService.getHostAll();
     this.allList = res.ok && res.data ? res.data : [];
+    this.limit = 20;
   }
 
-  statusText(status: string | undefined): string {
-    if (status === 'PENDING_HOST') return '待我确认';
-    if (status === 'PENDING_ADMIN') return '待管理员审批';
-    if (status === 'APPROVED') return '已通过';
-    if (status === 'INSIDE') return '访客在校内';
-    if (status === 'FINISHED') return '已完成';
-    if (status === 'REJECTED_HOST') return '我已拒绝';
-    if (status === 'REJECTED_ADMIN') return '管理员未通过';
-    if (status === 'CANCELLED') return '访客已取消';
-    return status || '未知';
-  }
-
-  statusColor(status: string | undefined): string {
-    if (status === 'APPROVED' || status === 'FINISHED') return '#00B578';
-    if (status === 'INSIDE') return '#007DFF';
-    if (status === 'REJECTED_HOST' || status === 'REJECTED_ADMIN') return '#D32F2F';
-    return '#FF9500';
+  openDetail(id: number) {
+    const params: Record<string, number> = { 'id': id };
+    router.pushUrl({ url: 'pages/AppointmentDetailPage', params: params });
   }
 
   build() {
@@ -55,21 +46,24 @@ export struct HostAppointments {
             }
             .width('100%').padding(40)
           } else {
-            ForEach(this.allList, (item: Appointment) => {
+            ForEach(this.allList.slice(0, this.limit), (item: Appointment) => {
               Column({ space: 10 }) {
                 Row() {
                   Text(item.visitorName || '未知访客')
                     .fontSize(17).fontWeight(FontWeight.Bold).fontColor('#18181A')
-                  Text(this.statusText(item.status))
+                  Text(statusText(item.status))
                     .fontSize(12)
                     .padding({ left: 10, right: 10, top: 3, bottom: 3 })
                     .borderRadius(12).backgroundColor('#F1F3F5')
-                    .fontColor(this.statusColor(item.status))
+                    .fontColor(statusColor(item.status))
                 }
                 .width('100%').justifyContent(FlexAlign.SpaceBetween)
 
                 Text('来访时间：' + (item.visitDate || '') + ' ' + (item.visitTimeStart || '')
                   + ' - ' + (item.visitTimeEnd || ''))
+                  .fontSize(13).fontColor('#5E5E66').width('100%')
+
+                Text('访问区域：' + (item.areaName || '-'))
                   .fontSize(13).fontColor('#5E5E66').width('100%')
 
                 Text('来访事由：' + (item.visitReason || '无'))
@@ -79,11 +73,22 @@ export struct HostAppointments {
                   Text('拒绝理由：' + item.rejectReason)
                     .fontSize(13).fontColor('#D32F2F').width('100%')
                 }
+
+                Text('查看详情 ›')
+                  .fontSize(13).fontColor('#007DFF').width('100%').textAlign(TextAlign.End)
+                  .onClick(() => this.openDetail(item.id || 0))
               }
               .width('100%').padding(16).backgroundColor(Color.White).borderRadius(16)
               .alignItems(HorizontalAlign.Start)
               .shadow({ radius: 6, color: '#0A000000', offsetX: 0, offsetY: 2 })
             })
+
+            if (this.allList.length > this.limit) {
+              Button('加载更多（还有 ' + (this.allList.length - this.limit) + ' 条）')
+                .width('100%').height(44).fontSize(14)
+                .backgroundColor(Color.White).fontColor('#007DFF')
+                .onClick(() => this.limit += 20)
+            }
           }
         }
         .width('92%').padding({ top: 16, bottom: 40 })

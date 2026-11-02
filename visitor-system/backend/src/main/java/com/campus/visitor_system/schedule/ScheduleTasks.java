@@ -76,6 +76,11 @@ public class ScheduleTasks {
             record.setStatus("OVERDUE");
             accessRecordRepository.save(record);
 
+            // 预约状态同步成 OVERDUE，否则门卫端还显示「在校内」，
+            // 超时的人还能再扫进校码被覆盖成 INSIDE
+            app.setStatus("OVERDUE");
+            appointmentRepository.save(app);
+
             ExceptionTicket ticket = new ExceptionTicket();
             ticket.setType("OVERDUE");
             ticket.setAppointmentId(app.getId());
@@ -111,32 +116,33 @@ public class ScheduleTasks {
     // ==================== 预约单的异常分支（规格第 4 节） ====================
 
     /**
-     * 受访人 24 小时没确认 → 催办一次。
-     * 只在 24~48 小时这个窗口里催，不然每小时跑一次会把受访人轰炸死。
-     * ponytail: 靠时间窗去重，没加「已催办」标记位。真要做精确的"只催一次"，
-     * 得在 appointments 上加 reminded 字段。
+     * 受访人 2 小时没确认 → 催办一次（规格 5.2）。
+     * 靠 hostReminded 标记去重，不再用时间窗，避免每小时轰炸。
      */
     public int remindUnconfirmed() {
         LocalDateTime now = LocalDateTime.now();
         int count = 0;
         for (Appointment app : appointmentRepository.findByStatus("PENDING_HOST")) {
-            if (app.getCreatedAt() == null) {
+            if (app.getCreatedAt() == null || Boolean.TRUE.equals(app.getHostReminded())) {
                 continue;
             }
             long hours = java.time.Duration.between(app.getCreatedAt(), now).toHours();
-            if (hours < 24 || hours >= 48) {
+            if (hours < 2) {
                 continue;
             }
             notify(app.getHostUsername(), "有访客申请还没确认",
-                    app.getVisitorName() + " 的来访申请已投递超过 24 小时，请尽快确认或拒绝", "REMIND");
+                    app.getVisitorName() + " 的来访申请已投递超过 2 小时，请尽快确认或拒绝", "REMIND");
+            app.setHostReminded(true);
+            appointmentRepository.save(app);
             count++;
         }
         return count;
     }
 
     /**
-     * 距来访不足 2 小时还没确认 → 自动作废。
-     * 不管卡在受访人那一步还是管理员那一步，都作废：再批也来不及了。
+     * 待确认的预约该作废的作废（规格 5.2）：
+     * 1) 提交超过 24 小时仍未确认；
+     * 2) 距来访开始不足 1 小时。
      */
     public int voidStale() {
         LocalDateTime now = LocalDateTime.now();
@@ -145,23 +151,29 @@ public class ScheduleTasks {
             if (!"PENDING_HOST".equals(app.getStatus()) && !"PENDING_ADMIN".equals(app.getStatus())) {
                 continue;
             }
-            if (app.getVisitDate() == null || app.getVisitTimeStart() == null) {
-                continue;
+            String reason = null;
+            if (app.getCreatedAt() != null
+                    && java.time.Duration.between(app.getCreatedAt(), now).toHours() >= 24) {
+                reason = "超过 24 小时未完成确认，系统自动作废";
             }
-            LocalDateTime visitStart = LocalDateTime.of(app.getVisitDate(), app.getVisitTimeStart());
-            if (visitStart.isAfter(now.plusHours(2))) {
+            if (app.getVisitDate() != null && app.getVisitTimeStart() != null) {
+                LocalDateTime visitStart = LocalDateTime.of(app.getVisitDate(), app.getVisitTimeStart());
+                if (!visitStart.isAfter(now.plusHours(1))) {
+                    reason = "距来访不足 1 小时仍未完成确认，系统自动作废";
+                }
+            }
+            if (reason == null) {
                 continue;
             }
 
             app.setStatus("EXPIRED");
-            app.setRejectReason("距来访不足 2 小时仍未完成确认，系统自动作废");
+            app.setRejectReason(reason);
             appointmentRepository.save(app);
 
-            notify(app.getUsername(), "预约已自动作废",
-                    "您 " + app.getVisitDate() + " " + app.getVisitTimeStart()
-                            + " 的来访申请因未在来访前 2 小时完成确认，已自动作废", "APPOINTMENT");
+            notify(app.getUsername(), "预约已自动作废", "您 " + app.getVisitDate() + " "
+                    + app.getVisitTimeStart() + " 的来访申请已自动作废：" + reason, "APPOINTMENT");
             notify(app.getHostUsername(), "有条申请已自动作废",
-                    app.getVisitorName() + " 的来访申请因超时未确认已作废", "APPOINTMENT");
+                    app.getVisitorName() + " 的来访申请已自动作废：" + reason, "APPOINTMENT");
             adminNotifier.notifyAdmins("有预约超时未确认已作废",
                     app.getVisitorName() + " 于 " + app.getVisitDate() + " 的申请自动作废", "APPOINTMENT");
             opLogger.log("AUTO_EXPIRE", app.getId(), "SYSTEM",

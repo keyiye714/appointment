@@ -35,6 +35,10 @@ public class Appointment {
     @Column(name = "area_id")
     private Long areaId;
 
+    /** 区域名称。不入库，返回列表/详情时由控制器按 areaId 反查填充 */
+    @Transient
+    private String areaName;
+
     /** 动态凭证密钥，审批通过时生成，客户端据此算每 60 秒变化的短码 */
     @Column(length = 64)
     private String secret;
@@ -53,6 +57,10 @@ public class Appointment {
     private LocalTime visitTimeEnd = LocalTime.of(17, 0); 
 
     private String status = "PENDING";
+
+    /** 受访人催办是否已发过，避免每小时重复通知 */
+    @Column(name = "host_reminded")
+    private Boolean hostReminded = false;
 
     @Column(name = "pass_code", length = 50)
     private String passCode;
@@ -112,6 +120,9 @@ public class Appointment {
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
 
+    public Boolean getHostReminded() { return hostReminded; }
+    public void setHostReminded(Boolean hostReminded) { this.hostReminded = hostReminded; }
+
     public String getPassCode() { return passCode; }
     public void setPassCode(String passCode) { this.passCode = passCode; }
 
@@ -120,6 +131,9 @@ public class Appointment {
 
     public Long getAreaId() { return areaId; }
     public void setAreaId(Long areaId) { this.areaId = areaId; }
+
+    public String getAreaName() { return areaName; }
+    public void setAreaName(String areaName) { this.areaName = areaName; }
 
     public String getSecret() { return secret; }
     public void setSecret(String secret) { this.secret = secret; }

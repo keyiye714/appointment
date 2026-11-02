@@ -8,10 +8,12 @@ import com.campus.visitor_system.util.TotpUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Sort;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -27,6 +29,9 @@ import java.util.stream.Collectors;
 @RequestMapping("/api/gate")
 @CrossOrigin(origins = "*")
 public class GateController {
+
+    /** 最晚进校 17:00，留够至少一小时在校时间 */
+    private static final LocalTime LATEST_ENTRY = LocalTime.of(17, 0);
 
     @Autowired private AppointmentRepository appointmentRepository;
     @Autowired private AccessRecordRepository accessRecordRepository;
@@ -51,6 +56,7 @@ public class GateController {
     /** 核验并核销 */
     @PostMapping("/verify")
     @RequireRole({"GUARD", "ADMIN"})
+    @Transactional
     public Map<String, Object> verify(@RequestBody VerifyRequest req, HttpServletRequest request) {
         Map<String, Object> response = new HashMap<>();
         User me = (User) request.getAttribute("currentUser");
@@ -70,11 +76,20 @@ public class GateController {
         AccessRecord record = accessRecordRepository.findByAppointmentId(app.getId()).orElse(null);
 
         if ("ENTRY".equals(req.getAction())) {
+            if (!LocalDate.now().equals(app.getVisitDate())) {
+                return fail(response, "该预约不是来访当天，不能进校");
+            }
+            if (LocalTime.now().isAfter(LATEST_ENTRY)) {
+                return fail(response, "已过最晚进校时间 17:00");
+            }
             if (record != null && "INSIDE".equals(record.getStatus())) {
                 return fail(response, "该访客已在校园内");
             }
             if (record != null && "EXITED".equals(record.getStatus())) {
                 return fail(response, "该访客本次访问已结束，请勿重复进校");
+            }
+            if (record != null && "OVERDUE".equals(record.getStatus())) {
+                return fail(response, "该访客已超时未离校，请按异常流程处理");
             }
 
             if (record == null) {
@@ -120,7 +135,45 @@ public class GateController {
     @GetMapping("/records")
     @RequireRole({"GUARD", "ADMIN"})
     public List<AccessRecord> records() {
-        return accessRecordRepository.findAll(Sort.by(Sort.Direction.DESC, "id"));
+        List<AccessRecord> list = accessRecordRepository.findAll(Sort.by(Sort.Direction.DESC, "id"));
+        enrich(list);
+        return list;
+    }
+
+    /**
+     * 超时未离校的访客直接办理离校。动态码只用于进校核验，
+     * 超时的人往往已经联系不上、更不可能出示码，所以这里按预约 id 放行。
+     */
+    @PostMapping("/exit/{appointmentId}")
+    @RequireRole({"GUARD", "ADMIN"})
+    @Transactional
+    public Map<String, Object> exitById(@PathVariable Long appointmentId,
+                                        @RequestBody(required = false) VerifyRequest req,
+                                        HttpServletRequest request) {
+        Map<String, Object> response = new HashMap<>();
+        Appointment app = appointmentRepository.findById(appointmentId).orElse(null);
+        if (app == null) {
+            return fail(response, "预约不存在");
+        }
+        AccessRecord record = accessRecordRepository.findByAppointmentId(appointmentId).orElse(null);
+        if (record == null || record.getEnterTime() == null) {
+            return fail(response, "该访客没有进校记录，无法办理离校");
+        }
+        if ("EXITED".equals(record.getStatus())) {
+            return fail(response, "该访客已离校，请勿重复登记");
+        }
+
+        record.setExitTime(LocalDateTime.now());
+        record.setStatus("EXITED");
+        if (req != null && !isBlank(req.getGateName())) {
+            record.setGateName(req.getGateName());
+        }
+        record.setOperatorName(((User) request.getAttribute("currentUser")).getUsername());
+        accessRecordRepository.save(record);
+
+        app.setStatus("FINISHED");
+        appointmentRepository.save(app);
+        return ok(response, "已登记离校，本次访问结束");
     }
 
     /** 区域访客概览：当前校内多少人、有没有超时未走的、都分布在哪些区域 */
@@ -130,6 +183,8 @@ public class GateController {
         Map<String, Object> result = new HashMap<>();
         List<AccessRecord> inside = accessRecordRepository.findByStatus("INSIDE");
         List<AccessRecord> overdue = accessRecordRepository.findByStatus("OVERDUE");
+        enrich(inside);
+        enrich(overdue);
 
         result.put("insideCount", inside.size());
         result.put("overdueCount", overdue.size());
@@ -196,12 +251,34 @@ public class GateController {
         List<Appointment> candidates = new ArrayList<>();
         candidates.addAll(appointmentRepository.findByStatus("APPROVED"));
         candidates.addAll(appointmentRepository.findByStatus("INSIDE"));
+        // OVERDUE 也要能查到，门卫再次扫码才能给出「已超时未离校」的明确提示
+        candidates.addAll(appointmentRepository.findByStatus("OVERDUE"));
         for (Appointment app : candidates) {
             if (TotpUtil.verify(app.getSecret(), code)) {
                 return app;
             }
         }
         return null;
+    }
+
+    /** 给进出记录补上访客、受访人、区域——记录只存 appointmentId 的话，列表里看不出是谁 */
+    private void enrich(List<AccessRecord> records) {
+        Map<Long, String> areaNames = areaRepository.findAll().stream()
+                .collect(Collectors.toMap(Area::getId, Area::getName));
+        for (AccessRecord r : records) {
+            appointmentRepository.findById(r.getAppointmentId()).ifPresent(a -> {
+                r.setVisitorName(a.getVisitorName());
+                r.setVisitorPhone(a.getVisitorPhone());
+                r.setHostName(a.getHostName());
+                r.setVisitDate(a.getVisitDate());
+                r.setVisitTimeStart(a.getVisitTimeStart());
+                r.setVisitTimeEnd(a.getVisitTimeEnd());
+                r.setAppointmentStatus(a.getStatus());
+                if (a.getAreaId() != null) {
+                    r.setAreaName(areaNames.get(a.getAreaId()));
+                }
+            });
+        }
     }
 
     private void notify(String receiver, String title, String content, String type) {

@@ -22,6 +22,10 @@ struct AdminUserPage {
   @State newPhone: string = '';
   @State saving: boolean = false;
 
+  /** 正在给谁重置密码，空串表示没在重置 */
+  @State resetFor: string = '';
+  @State resetPwd: string = '';
+
   private filters: string[] = ['全部', 'GUARD', 'ADMIN', 'HOST', 'VISITOR'];
 
   async aboutToAppear() {
@@ -66,6 +70,19 @@ struct AdminUserPage {
     const res = await NetworkService.toggleUser(item.username);
     this.getUIContext().showAlertDialog({ message: res.message });
     await this.load();
+  }
+
+  async doReset() {
+    if (this.resetPwd.length < 6) {
+      this.getUIContext().showAlertDialog({ message: '新密码至少 6 位' });
+      return;
+    }
+    const res = await NetworkService.resetPassword(this.resetFor, this.resetPwd);
+    this.getUIContext().showAlertDialog({ message: res.message });
+    if (res.ok) {
+      this.resetFor = '';
+      this.resetPwd = '';
+    }
   }
 
   toggle(item: UserItem) {
@@ -221,11 +238,36 @@ struct AdminUserPage {
 
                 Divider().color('#F1F3F5')
 
-                Button(item.status === 'DISABLED' ? '解封账号' : '封禁账号')
-                  .fontSize(13).height(36).width('100%')
-                  .backgroundColor(item.status === 'DISABLED' ? '#E8F1FF' : '#FFEBEE')
-                  .fontColor(item.status === 'DISABLED' ? '#007DFF' : '#D32F2F')
-                  .onClick(() => this.toggle(item))
+                if (this.resetFor === item.username) {
+                  TextInput({ placeholder: '新密码（至少 6 位）', text: this.resetPwd })
+                    .type(InputType.Password)
+                    .onChange((v: string) => this.resetPwd = v)
+                    .backgroundColor('#F7F7F7')
+                  Text('重置后该账号已登录的会话会失效，需要重新登录。')
+                    .fontSize(12).fontColor('#8E8E93').width('100%')
+                  Row({ space: 12 }) {
+                    Button('确认重置').fontSize(13).height(36).layoutWeight(1)
+                      .backgroundColor('#FFEBEE').fontColor('#D32F2F')
+                      .onClick(() => this.doReset())
+                    Button('取消').fontSize(13).height(36).layoutWeight(1)
+                      .backgroundColor('#F1F3F5').fontColor('#5E5E66')
+                      .onClick(() => { this.resetFor = ''; this.resetPwd = ''; })
+                  }
+                  .width('100%')
+                } else {
+                  Row({ space: 12 }) {
+                    Button('重置密码')
+                      .fontSize(13).height(36).layoutWeight(1)
+                      .backgroundColor('#E8F1FF').fontColor('#007DFF')
+                      .onClick(() => { this.resetFor = item.username; this.resetPwd = ''; })
+                    Button(item.status === 'DISABLED' ? '解封账号' : '封禁账号')
+                      .fontSize(13).height(36).layoutWeight(1)
+                      .backgroundColor(item.status === 'DISABLED' ? '#F1F3F5' : '#FFEBEE')
+                      .fontColor(item.status === 'DISABLED' ? '#007DFF' : '#D32F2F')
+                      .onClick(() => this.toggle(item))
+                  }
+                  .width('100%')
+                }
               }
               .width('100%').padding(16).backgroundColor(Color.White).borderRadius(16)
               .alignItems(HorizontalAlign.Start)

@@ -13,6 +13,7 @@
     "pages/AdminAppointmentsPage",
     "pages/AdminBlacklistPage",
     "pages/AdminUserPage",
-    "pages/AdminLogPage"
+    "pages/AdminLogPage",
+    "pages/AppointmentDetailPage"
   ]
 }

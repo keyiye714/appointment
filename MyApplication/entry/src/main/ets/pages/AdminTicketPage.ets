@@ -36,7 +36,8 @@ struct AdminTicketPage {
   typeText(type: string): string {
     if (type === 'HOST_REJECT') return '受访人拒绝';
     if (type === 'OVERDUE') return '超时未离校';
-    if (type === 'GATE_REPORT') return '门岗上报';
+    if (type === 'GATE_DENIED') return '门岗上报';
+    if (type === 'HOST_REPORT') return '受访人上报';
     return type || '其他';
   }
 
@@ -78,6 +79,10 @@ struct AdminTicketPage {
                 if (t.handleNote) {
                   Text('处理备注：' + t.handleNote)
                     .fontSize(12).fontColor('#00B578').width('100%')
+                }
+                if (t.status !== 'PENDING' && (t.handler || t.handledAt)) {
+                  Text('处理人：' + (t.handler || '-') + (t.handledAt ? '　' + this.fmt(t.handledAt) : ''))
+                    .fontSize(12).fontColor('#8E8E93').width('100%')
                 }
 
                 if (t.status === 'PENDING') {

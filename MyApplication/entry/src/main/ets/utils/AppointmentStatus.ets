@@ -9,6 +9,7 @@ export function statusText(status: string | undefined): string {
   if (status === 'PENDING_ADMIN') return '待管理员审批';
   if (status === 'APPROVED') return '已通过';
   if (status === 'INSIDE') return '访客在校内';
+  if (status === 'OVERDUE') return '超时未离校';
   if (status === 'FINISHED') return '已完成';
   if (status === 'REJECTED_HOST') return '受访人拒绝';
   if (status === 'REJECTED_ADMIN') return '管理员未通过';
@@ -21,6 +22,7 @@ export function statusText(status: string | undefined): string {
 export function statusColor(status: string | undefined): string {
   if (status === 'APPROVED' || status === 'FINISHED') return '#00B578';
   if (status === 'INSIDE') return '#007DFF';
+  if (status === 'OVERDUE') return '#D32F2F';
   if (status === 'REJECTED_HOST' || status === 'REJECTED_ADMIN') return '#D32F2F';
   if (status === 'EXPIRED' || status === 'NO_SHOW') return '#8E8E93';
   return '#FF9500';

@@ -27,3 +27,6 @@ e2e_result.txt
 *.log
 .DS_Store
 Thumbs.db
+
+# e2e 跑完的输出（e2e_run_result.txt），同上
+/e2e_run_result.txt

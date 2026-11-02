@@ -76,12 +76,11 @@ public class AreaController {
         }
         if (!isBlank(body.getName())) {
             String name = body.getName().trim();
-            // 改名时避免撞上别的区域
-            areaRepository.findByName(name).ifPresent(other -> {
-                if (!other.getId().equals(id)) {
-                    throw new IllegalArgumentException("已存在同名区域");
-                }
-            });
+            // 改名时避免撞上别的区域。在 lambda 里抛异常会被统一异常处理吞成 500，先查再判
+            java.util.Optional<Area> sameName = areaRepository.findByName(name);
+            if (sameName.isPresent() && !sameName.get().getId().equals(id)) {
+                return fail(response, "已存在同名区域");
+            }
             area.setName(name);
         }
         if (body.getEnabled() != null) area.setEnabled(body.getEnabled());

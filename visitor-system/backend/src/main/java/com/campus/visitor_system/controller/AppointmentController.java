@@ -14,6 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.*;
@@ -35,6 +36,8 @@ public class AppointmentController {
     private static final String REJECTED_HOST = "REJECTED_HOST";
     private static final String REJECTED_ADMIN = "REJECTED_ADMIN";
     private static final String CANCELLED = "CANCELLED";
+    private static final String EXPIRED = "EXPIRED";
+    private static final String NO_SHOW = "NO_SHOW";
 
     @Autowired private AppointmentRepository repository;
     @Autowired private UserRepository userRepository;
@@ -42,6 +45,7 @@ public class AppointmentController {
     @Autowired private BlacklistRepository blacklistRepository;
     @Autowired private ExceptionTicketRepository exceptionTicketRepository;
     @Autowired private NotificationRepository notificationRepository;
+    @Autowired private AccessRecordRepository accessRecordRepository;
     @Autowired private AdminNotifier adminNotifier;
     @Autowired private OpLogger opLogger;
 
@@ -61,6 +65,10 @@ public class AppointmentController {
     @RequireRole("VISITOR")
     public ResponseEntity<?> apply(@RequestBody Appointment appointment, HttpServletRequest request) {
         User me = currentUser(request);
+
+        // 手机号以登录账号为准，不信任请求体——黑名单、访客画像、常客统计都靠它。
+        // 之前没回填，导致预约的 visitorPhone 恒为空，黑名单形同虚设。
+        appointment.setVisitorPhone(me.getPhone());
 
         // 1. 黑名单
         if (appointment.getVisitorIdCard() != null
@@ -87,6 +95,9 @@ public class AppointmentController {
         if (host == null || !"HOST".equals(host.getRole())) {
             return ResponseEntity.badRequest().body("Error: 受访人不存在，请重新选择");
         }
+        if (!"ACTIVE".equals(host.getStatus())) {
+            return ResponseEntity.badRequest().body("Error: 该受访人账号不可用");
+        }
 
         // 4. 访问区域必须存在且启用
         if (appointment.getAreaId() == null) {
@@ -107,16 +118,14 @@ public class AppointmentController {
             return ResponseEntity.badRequest().body("Error: 最多只能提前 7 天预约");
         }
 
-        // 6. 同一访客同一天的时间段不能重叠
+        // 6. 同一访客同一天最多一条有效预约（已拒绝/取消/作废/未到访的不算）
         for (Appointment old : repository.findByUsernameAndVisitDate(me.getUsername(), appointment.getVisitDate())) {
             if (REJECTED_HOST.equals(old.getStatus()) || REJECTED_ADMIN.equals(old.getStatus())
-                    || CANCELLED.equals(old.getStatus())) {
+                    || CANCELLED.equals(old.getStatus()) || EXPIRED.equals(old.getStatus())
+                    || NO_SHOW.equals(old.getStatus())) {
                 continue;
             }
-            if (appointment.getVisitTimeStart().isBefore(old.getVisitTimeEnd())
-                    && appointment.getVisitTimeEnd().isAfter(old.getVisitTimeStart())) {
-                return ResponseEntity.badRequest().body("Error: 预约失败，该时间段内已有其他预约！");
-            }
+            return ResponseEntity.badRequest().body("Error: 同一天只能有一条有效预约，请先取消原预约");
         }
 
         // 访客身份一律以登录态为准，不信任请求体
@@ -159,7 +168,9 @@ public class AppointmentController {
     @GetMapping("/history")
     @RequireRole("VISITOR")
     public List<Appointment> history(HttpServletRequest request) {
-        return repository.findByUsername(currentUser(request).getUsername());
+        List<Appointment> list = repository.findByUsername(currentUser(request).getUsername());
+        fillAreaNames(list);
+        return list;
     }
 
     /**
@@ -177,6 +188,10 @@ public class AppointmentController {
         }
         if (!APPROVED.equals(app.getStatus()) && !INSIDE.equals(app.getStatus())) {
             return fail(response, "预约尚未通过审批");
+        }
+        // 凭证只在来访当天有效，提前几天取到码也进不去
+        if (!LocalDate.now().equals(app.getVisitDate())) {
+            return fail(response, "仅来访当天可出示通行码");
         }
 
         if (app.getSecret() == null || app.getSecret().isEmpty()) {
@@ -205,6 +220,9 @@ public class AppointmentController {
         if (!APPROVED.equals(app.getStatus()) && !INSIDE.equals(app.getStatus())) {
             return ResponseEntity.status(403).build();
         }
+        if (!LocalDate.now().equals(app.getVisitDate())) {
+            return ResponseEntity.status(403).build();
+        }
 
         if (app.getSecret() == null || app.getSecret().isEmpty()) {
             app.setSecret(TotpUtil.newSecret());
@@ -224,15 +242,23 @@ public class AppointmentController {
     @GetMapping("/host/pending")
     @RequireRole("HOST")
     public List<Appointment> hostPending(HttpServletRequest request) {
-        return repository.findByHostUsernameAndStatusOrderByVisitDateDesc(
+        List<Appointment> list = repository.findByHostUsernameAndStatusOrderByVisitDateDesc(
                 currentUser(request).getUsername(), PENDING_HOST);
+        // 密钥是访客凭证的根，受访人不需要也不该看到
+        list.forEach(a -> a.setSecret(null));
+        fillAreaNames(list);
+        return list;
     }
 
     /** 我名下所有预约（含已确认、已完成的） */
     @GetMapping("/host/all")
     @RequireRole("HOST")
     public List<Appointment> hostAll(HttpServletRequest request) {
-        return repository.findByHostUsernameOrderByVisitDateDesc(currentUser(request).getUsername());
+        List<Appointment> list = repository.findByHostUsernameOrderByVisitDateDesc(
+                currentUser(request).getUsername());
+        list.forEach(a -> a.setSecret(null));
+        fillAreaNames(list);
+        return list;
     }
 
     @PostMapping("/host/confirm/{id}")
@@ -324,7 +350,9 @@ public class AppointmentController {
     @GetMapping("/admin/pending")
     @RequireRole("ADMIN")
     public List<Appointment> adminPending() {
-        return repository.findByStatus(PENDING_ADMIN);
+        List<Appointment> list = repository.findByStatus(PENDING_ADMIN);
+        fillAreaNames(list);
+        return list;
     }
 
     /**
@@ -337,6 +365,7 @@ public class AppointmentController {
         List<Appointment> list = isBlank(status) ? repository.findAll() : repository.findByStatus(status);
         // 密钥是访客凭证的根，不该随列表外泄
         list.forEach(a -> a.setSecret(null));
+        fillAreaNames(list);
         list.sort((x, y) -> Long.compare(
                 y.getId() == null ? 0 : y.getId(), x.getId() == null ? 0 : x.getId()));
         return list;
@@ -442,6 +471,219 @@ public class AppointmentController {
         opLogger.log("REJECT", app.getId(), currentUser(request).getUsername(),
                 "驳回 " + app.getVisitorName() + " 的来访申请，理由：" + reason);
         return ok(response, "已拒绝");
+    }
+
+    // ==================== 详情 + 管理员增删改 ====================
+
+    /** 管理员编辑时允许落到的状态。INSIDE/FINISHED/OVERDUE 由门岗核销决定，不能手改 */
+    private static final List<String> EDITABLE_STATUSES = Arrays.asList(
+            PENDING_HOST, PENDING_ADMIN, APPROVED, REJECTED_HOST, REJECTED_ADMIN,
+            CANCELLED, EXPIRED, NO_SHOW);
+
+    /**
+     * 预约详情。四角色共用：访客看自己的、受访人看投给自己的、
+     * 门卫看任何一条（核销要核对身份）、管理员看全部。
+     */
+    @GetMapping("/{id}")
+    @RequireRole({"VISITOR", "HOST", "GUARD", "ADMIN"})
+    public ResponseEntity<?> detail(@PathVariable Long id, HttpServletRequest request) {
+        Appointment app = repository.findById(id).orElse(null);
+        if (app == null) {
+            return ResponseEntity.status(404)
+                    .body(Collections.singletonMap("message", "预约不存在"));
+        }
+        User me = currentUser(request);
+        boolean allowed = "ADMIN".equals(me.getRole()) || "GUARD".equals(me.getRole())
+                || Objects.equals(app.getUsername(), me.getUsername())
+                || Objects.equals(app.getHostUsername(), me.getUsername());
+        if (!allowed) {
+            return ResponseEntity.status(403)
+                    .body(Collections.singletonMap("message", "无权查看该预约"));
+        }
+        app.setSecret(null);
+        // 门卫和受访人只看到证件后 4 位，完整号码仅管理员可见
+        if (("GUARD".equals(me.getRole()) || "HOST".equals(me.getRole()))
+                && app.getVisitorIdCard() != null && app.getVisitorIdCard().length() > 4) {
+            app.setVisitorIdCard("****" + app.getVisitorIdCard()
+                    .substring(app.getVisitorIdCard().length() - 4));
+        }
+        fillAreaName(app);
+        return ResponseEntity.ok(app);
+    }
+
+    /** 管理员代录一条预约 */
+    @PostMapping("/admin/create")
+    @RequireRole("ADMIN")
+    public Map<String, Object> adminCreate(@RequestBody Appointment body, HttpServletRequest request) {
+        Map<String, Object> response = new HashMap<>();
+        String err = validateForAdmin(body);
+        // 实体里 status 默认值是 "PENDING"，请求没带 status 时会被反序列化成它，按「没指定」处理
+        String requestedStatus = body.getStatus();
+        boolean statusGiven = !isBlank(requestedStatus) && !"PENDING".equals(requestedStatus);
+        if (err == null && statusGiven && !EDITABLE_STATUSES.contains(requestedStatus)) {
+            err = "不支持的状态：" + requestedStatus;
+        }
+        if (err != null) {
+            return fail(response, err);
+        }
+
+        User host = userRepository.findByUsername(body.getHostUsername()).orElse(null);
+        Appointment app = new Appointment();
+        copyEditableFields(app, body);
+        applyHost(app, host);
+        app.setUsername(isBlank(body.getUsername()) ? null : body.getUsername());
+        String status = statusGiven ? requestedStatus : PENDING_ADMIN;
+        app.setStatus(status);
+        if (APPROVED.equals(status)) {
+            app.setSecret(TotpUtil.newSecret());
+        }
+        app.setCreatedAt(LocalDateTime.now());
+        Appointment saved = repository.save(app);
+        opLogger.log("ADMIN_CREATE", saved.getId(), currentUser(request).getUsername(),
+                "管理员新增预约：" + saved.getVisitorName() + " " + saved.getVisitDate());
+
+        response.put("status", "success");
+        response.put("message", "已新增预约");
+        saved.setSecret(null);
+        fillAreaName(saved);
+        response.put("data", saved);
+        return response;
+    }
+
+    /** 管理员编辑预约。已有进出记录的只允许改资料，不允许改状态 */
+    @PutMapping("/admin/{id}")
+    @RequireRole("ADMIN")
+    public Map<String, Object> adminUpdate(@PathVariable Long id, @RequestBody Appointment body,
+                                           HttpServletRequest request) {
+        Map<String, Object> response = new HashMap<>();
+        Appointment app = repository.findById(id).orElse(null);
+        if (app == null) {
+            return fail(response, "预约不存在");
+        }
+        String err = validateForAdmin(body);
+        if (err != null) {
+            return fail(response, err);
+        }
+
+        String requested = body.getStatus();
+        boolean statusChanged = !isBlank(requested) && !"PENDING".equals(requested)
+                && !requested.equals(app.getStatus());
+        if (statusChanged) {
+            if (!EDITABLE_STATUSES.contains(requested)) {
+                return fail(response, "不支持的状态：" + requested);
+            }
+            if (INSIDE.equals(app.getStatus()) || FINISHED.equals(app.getStatus())
+                    || "OVERDUE".equals(app.getStatus())) {
+                return fail(response, "已进校或已结束的预约不能改状态");
+            }
+            app.setStatus(requested);
+            if (APPROVED.equals(requested)) {
+                app.setRejectReason(null);
+                if (isBlank(app.getSecret())) {
+                    app.setSecret(TotpUtil.newSecret());
+                }
+            }
+        }
+
+        User host = userRepository.findByUsername(body.getHostUsername()).orElse(null);
+        copyEditableFields(app, body);
+        applyHost(app, host);
+        if (!isBlank(body.getRejectReason())) {
+            app.setRejectReason(body.getRejectReason());
+        }
+        repository.save(app);
+        opLogger.log("ADMIN_UPDATE", app.getId(), currentUser(request).getUsername(),
+                "管理员修改预约：" + app.getVisitorName() + " " + app.getVisitDate());
+
+        response.put("status", "success");
+        response.put("message", "已保存");
+        return response;
+    }
+
+    /** 删除预约。已经产生进出记录的不能删，否则历史就断链了 */
+    @DeleteMapping("/admin/{id}")
+    @RequireRole("ADMIN")
+    public Map<String, Object> adminDelete(@PathVariable Long id, HttpServletRequest request) {
+        Map<String, Object> response = new HashMap<>();
+        Appointment app = repository.findById(id).orElse(null);
+        if (app == null) {
+            return fail(response, "预约不存在");
+        }
+        if (accessRecordRepository.findByAppointmentId(id).isPresent()) {
+            return fail(response, "该预约已有进出记录，不能删除");
+        }
+        repository.delete(app);
+        opLogger.log("ADMIN_DELETE", id, currentUser(request).getUsername(),
+                "管理员删除预约：" + app.getVisitorName() + " " + app.getVisitDate());
+        return ok(response, "已删除");
+    }
+
+    /** 管理员新增/编辑共用的字段校验 */
+    private String validateForAdmin(Appointment body) {
+        if (isBlank(body.getVisitorName())) {
+            return "请填写访客姓名";
+        }
+        if (isBlank(body.getHostUsername())) {
+            return "请选择受访人";
+        }
+        User host = userRepository.findByUsername(body.getHostUsername()).orElse(null);
+        if (host == null || !"HOST".equals(host.getRole())) {
+            return "受访人不存在";
+        }
+        if (body.getAreaId() == null) {
+            return "请选择访问区域";
+        }
+        Area area = areaRepository.findById(body.getAreaId()).orElse(null);
+        if (area == null || !Boolean.TRUE.equals(area.getEnabled())) {
+            return "访问区域不可用";
+        }
+        if (body.getVisitTimeStart() == null || body.getVisitTimeEnd() == null
+                || body.getVisitTimeStart().isAfter(body.getVisitTimeEnd())) {
+            return "来访时段不合法";
+        }
+        if (body.getVisitTimeEnd().isAfter(LATEST_VISIT_END)) {
+            return "来访结束时间不能晚于 17:30";
+        }
+        return null;
+    }
+
+    private void copyEditableFields(Appointment app, Appointment body) {
+        app.setVisitorName(body.getVisitorName());
+        app.setVisitorPhone(body.getVisitorPhone());
+        app.setVisitorIdCard(body.getVisitorIdCard());
+        app.setVisitReason(body.getVisitReason());
+        if (body.getVisitDate() != null) {
+            app.setVisitDate(body.getVisitDate());
+        }
+        app.setVisitTimeStart(body.getVisitTimeStart());
+        app.setVisitTimeEnd(body.getVisitTimeEnd());
+        app.setAreaId(body.getAreaId());
+    }
+
+    /** 受访人的姓名、电话、住处一律以账号为准，不让管理员手填 */
+    private void applyHost(Appointment app, User host) {
+        app.setHostUsername(host.getUsername());
+        app.setHostName(host.getRealName());
+        app.setHostPhone(host.getPhone());
+        app.setDormBuilding(host.getBuilding());
+        app.setDormRoom(host.getRoomNumber());
+    }
+
+    private void fillAreaName(Appointment app) {
+        if (app.getAreaId() != null) {
+            areaRepository.findById(app.getAreaId())
+                    .ifPresent(a -> app.setAreaName(a.getName()));
+        }
+    }
+
+    private void fillAreaNames(List<Appointment> list) {
+        Map<Long, String> names = new HashMap<>();
+        areaRepository.findAll().forEach(a -> names.put(a.getId(), a.getName()));
+        list.forEach(a -> {
+            if (a.getAreaId() != null) {
+                a.setAreaName(names.get(a.getAreaId()));
+            }
+        });
     }
 
     // ==================== 工具方法 ====================

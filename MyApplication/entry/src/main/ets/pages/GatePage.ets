@@ -1,6 +1,6 @@
 import { scanBarcode, scanCore } from '@kit.ScanKit';
 import { abilityAccessCtrl, Permissions } from '@kit.AbilityKit';
-import { NetworkService, GateOverview, NameCount } from '../utils/NetworkService';
+import { NetworkService, GateOverview, NameCount, AccessRecord } from '../utils/NetworkService';
 import { StatCard } from './StatCard';
 import { MetricCell } from './MetricCell';
 
@@ -30,6 +30,8 @@ export struct GatePage {
   @State todayExit: number = 0;
   @State totalRecords: number = 0;
   @State byArea: NameCount[] = [];
+  /** 超时未离校的访客，可以直接在这里补登记离校 */
+  @State overdue: AccessRecord[] = [];
 
   /** 异常上报输入区是否展开 */
   @State reporting: boolean = false;
@@ -53,6 +55,16 @@ export struct GatePage {
       this.todayExit = ov.data.todayExit;
       this.totalRecords = ov.data.totalRecords;
       this.byArea = ov.data.byArea ? ov.data.byArea : [];
+      this.overdue = ov.data.overdue ? ov.data.overdue : [];
+    }
+  }
+
+  /** 超时访客通行码大概率早过期了，走预约 id 直接补记离校 */
+  async exitOverdue(item: AccessRecord) {
+    const res = await NetworkService.exitByAppointment(item.appointmentId, this.gateName);
+    this.getUIContext().showAlertDialog({ message: res.message });
+    if (res.ok) {
+      await this.loadData();
     }
   }
 
@@ -210,6 +222,34 @@ export struct GatePage {
           }
           .width('100%').padding(18).backgroundColor(Color.White).borderRadius(20)
           .alignItems(HorizontalAlign.Start)
+
+          // ---------- 超时未离校：可直接补登记 ----------
+          if (this.overdue.length > 0) {
+            Column({ space: 10 }) {
+              Text('超时未离校 (' + this.overdue.length + ')')
+                .fontSize(15).fontWeight(FontWeight.Bold).fontColor('#D32F2F').width('100%')
+              ForEach(this.overdue, (item: AccessRecord) => {
+                Row({ space: 10 }) {
+                  Column({ space: 4 }) {
+                    Text(item.visitorName || ('预约 #' + item.appointmentId))
+                      .fontSize(14).fontWeight(FontWeight.Medium).fontColor('#18181A')
+                    Text('进校 ' + (item.enterTime || '-').replace('T', ' ').substring(0, 16)
+                      + '　受访人 ' + (item.hostName || '-'))
+                      .fontSize(12).fontColor('#8E8E93')
+                  }
+                  .layoutWeight(1).alignItems(HorizontalAlign.Start)
+
+                  Button('登记离校')
+                    .fontSize(12).height(32)
+                    .backgroundColor('#FFEBEE').fontColor('#D32F2F')
+                    .onClick(() => this.exitOverdue(item))
+                }
+                .width('100%')
+              }, (item: AccessRecord) => item.id.toString() + item.status)
+            }
+            .width('100%').padding(18).backgroundColor(Color.White).borderRadius(20)
+            .alignItems(HorizontalAlign.Start)
+          }
 
           // ---------- 校内访客分布在哪些区域 ----------
           Column({ space: 12 }) {

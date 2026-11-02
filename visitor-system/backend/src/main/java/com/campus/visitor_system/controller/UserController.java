@@ -113,6 +113,9 @@ public class UserController {
         if (isBlank(req.getPassword())) {
             return fail(response, "密码不能为空");
         }
+        if (req.getPassword().trim().length() < 6) {
+            return fail(response, "密码至少 6 位");
+        }
 
         // 账号名不再由用户自己起：访客用手机号，受访人用学号/工号，
         // 两者都是登录凭据，各自在下面的分支里生成。
@@ -206,6 +209,9 @@ public class UserController {
         if (isBlank(req.getUsername()) || isBlank(req.getPassword()) || isBlank(req.getRole())) {
             return fail(response, "用户名、密码、角色都不能为空");
         }
+        if (req.getPassword().trim().length() < 6) {
+            return fail(response, "密码至少 6 位");
+        }
         if (!"GUARD".equals(req.getRole()) && !"ADMIN".equals(req.getRole())) {
             return fail(response, "只能创建门卫或管理员账号");
         }
@@ -255,6 +261,62 @@ public class UserController {
         opLogger.log(disable ? "USER_DISABLE" : "USER_ENABLE", null, me(request).getUsername(),
                 (disable ? "封禁" : "解封") + "账号 " + username);
         return ok(response, disable ? "账号已封禁" : "账号已解封");
+    }
+
+    /** 管理员重置任意账号的密码。重置后旧 token 立刻失效，对方得用新密码重新登录 */
+    @PostMapping("/reset-password")
+    @RequireRole("ADMIN")
+    public Map<String, Object> resetPassword(@RequestBody RegisterRequest req, HttpServletRequest request) {
+        Map<String, Object> response = new HashMap<>();
+        if (isBlank(req.getUsername()) || isBlank(req.getPassword())) {
+            return fail(response, "账号和新密码不能为空");
+        }
+        if (req.getPassword().trim().length() < 6) {
+            return fail(response, "密码至少 6 位");
+        }
+        User user = userRepository.findByUsername(req.getUsername().trim()).orElse(null);
+        if (user == null) {
+            return fail(response, "账号不存在");
+        }
+        user.setPassword(passwordEncoder.encode(req.getPassword()));
+        userRepository.save(user);
+        tokenStore.revoke(user.getUsername());
+        opLogger.log("USER_RESET_PWD", null, me(request).getUsername(),
+                "重置账号密码 " + user.getUsername());
+        return ok(response, "密码已重置，该账号需要重新登录");
+    }
+
+    /** 本人修改密码。改完旧 token 立即吊销，前端要回登录页重新登录 */
+    @PostMapping("/change-password")
+    @RequireRole({})
+    public Map<String, Object> changePassword(@RequestBody Map<String, String> body,
+                                              HttpServletRequest request) {
+        Map<String, Object> response = new HashMap<>();
+        User user = me(request);
+        String oldPwd = body.get("oldPassword");
+        String newPwd = body.get("newPassword");
+        if (isBlank(oldPwd) || isBlank(newPwd)) {
+            return fail(response, "原密码和新密码都不能为空");
+        }
+        if (newPwd.trim().length() < 6) {
+            return fail(response, "新密码至少 6 位");
+        }
+        if (!passwordMatches(oldPwd, user.getPassword())) {
+            return fail(response, "原密码不正确");
+        }
+        user.setPassword(passwordEncoder.encode(newPwd));
+        userRepository.save(user);
+        tokenStore.revoke(user.getUsername());
+        opLogger.log("USER_CHANGE_PWD", null, user.getUsername(), "修改本人登录密码");
+        return ok(response, "密码已修改，请重新登录");
+    }
+
+    /** 退出登录，服务端一并吊销当前 token */
+    @PostMapping("/logout")
+    @RequireRole({})
+    public Map<String, Object> logout(HttpServletRequest request) {
+        tokenStore.logout(request.getHeader("Authorization"));
+        return ok(new HashMap<>(), "已退出登录");
     }
 
     // ---------------- 工具方法 ----------------

@@ -1,3 +1,4 @@
+import { router } from '@kit.ArkUI';
 import { NetworkService } from '../utils/NetworkService';
 import { Appointment } from '../models/Appointment';
 import { statusText, statusColor } from '../utils/AppointmentStatus';
@@ -16,6 +17,8 @@ export struct VisitorAppointments {
   @Prop @Watch('onTick') tick: number = 0;
 
   @State myList: Appointment[] = [];
+  /** 一屏 20 条，多的点「加载更多」 */
+  @State limit: number = 20;
 
   /** 正在展示动态码的预约 id，0 表示没在展示 */
   @State credentialFor: number = 0;
@@ -40,6 +43,12 @@ export struct VisitorAppointments {
   async loadMyList() {
     const res = await NetworkService.getMyAppointments();
     this.myList = res.ok && res.data ? res.data : [];
+    this.limit = 20;
+  }
+
+  openDetail(id: number) {
+    const params: Record<string, number> = { 'id': id };
+    router.pushUrl({ url: 'pages/AppointmentDetailPage', params: params });
   }
 
   // ---------- 动态通行码 ----------
@@ -104,7 +113,7 @@ export struct VisitorAppointments {
             }
             .width('100%').padding(40)
           } else {
-            ForEach(this.myList, (item: Appointment) => {
+            ForEach(this.myList.slice(0, this.limit), (item: Appointment) => {
               Column({ space: 10 }) {
                 Row() {
                   Text(item.hostName || '未知受访人')
@@ -121,6 +130,9 @@ export struct VisitorAppointments {
                   + ' - ' + (item.visitTimeEnd || ''))
                   .fontSize(13).fontColor('#5E5E66').width('100%')
 
+                Text('访问区域：' + (item.areaName || '-'))
+                  .fontSize(13).fontColor('#5E5E66').width('100%')
+
                 Text('来访事由：' + (item.visitReason || '无'))
                   .fontSize(13).fontColor('#5E5E66').width('100%')
 
@@ -128,6 +140,10 @@ export struct VisitorAppointments {
                   Text('拒绝理由：' + item.rejectReason)
                     .fontSize(13).fontColor('#D32F2F').width('100%')
                 }
+
+                Text('查看详情 ›')
+                  .fontSize(13).fontColor('#007DFF').width('100%').textAlign(TextAlign.End)
+                  .onClick(() => this.openDetail(item.id || 0))
 
                 // 已通过 / 已进校才能出示通行码
                 if (item.status === 'APPROVED' || item.status === 'INSIDE') {
@@ -165,6 +181,13 @@ export struct VisitorAppointments {
               .alignItems(HorizontalAlign.Start)
               .shadow({ radius: 6, color: '#0A000000', offsetX: 0, offsetY: 2 })
             })
+
+            if (this.myList.length > this.limit) {
+              Button('加载更多（还有 ' + (this.myList.length - this.limit) + ' 条）')
+                .width('100%').height(44).fontSize(14)
+                .backgroundColor(Color.White).fontColor('#007DFF')
+                .onClick(() => this.limit += 20)
+            }
           }
         }
         .width('92%').padding({ top: 16, bottom: 40 })

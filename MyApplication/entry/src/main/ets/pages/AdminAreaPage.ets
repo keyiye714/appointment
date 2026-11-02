@@ -12,6 +12,10 @@ struct AdminAreaPage {
   @State newName: string = '';
   @State newOrder: string = '99';
 
+  /** 正在改名的区域 id，0 表示没有 */
+  @State editingId: number = 0;
+  @State editName: string = '';
+
   async aboutToAppear() {
     await this.load();
   }
@@ -53,6 +57,25 @@ struct AdminAreaPage {
     await this.load();
   }
 
+  startRename(area: Area) {
+    this.editingId = area.id;
+    this.editName = area.name;
+  }
+
+  async saveRename(area: Area) {
+    if (!this.editName.trim()) {
+      this.getUIContext().showAlertDialog({ message: '区域名称不能为空' });
+      return;
+    }
+    const res = await NetworkService.updateArea(
+      area.id, this.editName.trim(), area.enabled ? 'true' : 'false', area.sortOrder.toString());
+    this.getUIContext().showAlertDialog({ message: res.ok ? '已改名' : res.message });
+    if (res.ok) {
+      this.editingId = 0;
+      await this.load();
+    }
+  }
+
   build() {
     Column() {
       PageHeader({ title: '访问区域' })
@@ -78,26 +101,47 @@ struct AdminAreaPage {
             .fontSize(13).fontColor('#8E8E93').width('100%')
 
           ForEach(this.areas, (area: Area) => {
-            Row({ space: 12 }) {
-              Column({ space: 4 }) {
-                Text(area.name).fontSize(16).fontWeight(FontWeight.Bold).fontColor('#18181A')
-                Text('排序 ' + area.sortOrder + '　' + (area.enabled ? '已启用' : '已停用'))
-                  .fontSize(12).fontColor(area.enabled ? '#00B578' : '#8E8E93')
+            Column({ space: 10 }) {
+              Row({ space: 12 }) {
+                Column({ space: 4 }) {
+                  Text(area.name).fontSize(16).fontWeight(FontWeight.Bold).fontColor('#18181A')
+                  Text('排序 ' + area.sortOrder + '　' + (area.enabled ? '已启用' : '已停用'))
+                    .fontSize(12).fontColor(area.enabled ? '#00B578' : '#8E8E93')
+                }
+                .alignItems(HorizontalAlign.Start).layoutWeight(1)
+
+                Button(area.enabled ? '停用' : '启用')
+                  .fontSize(13).height(36)
+                  .backgroundColor(area.enabled ? '#FFF4E5' : '#E8F5E9')
+                  .fontColor(area.enabled ? '#FF9500' : '#00B578')
+                  .onClick(() => this.toggle(area))
+
+                Button('删除')
+                  .fontSize(13).height(36)
+                  .backgroundColor('#FFEBEE').fontColor('#D32F2F')
+                  .onClick(() => this.remove(area))
               }
-              .alignItems(HorizontalAlign.Start).layoutWeight(1)
+              .width('100%')
 
-              Button(area.enabled ? '停用' : '启用')
-                .fontSize(13).height(36)
-                .backgroundColor(area.enabled ? '#FFF4E5' : '#E8F5E9')
-                .fontColor(area.enabled ? '#FF9500' : '#00B578')
-                .onClick(() => this.toggle(area))
-
-              Button('删除')
-                .fontSize(13).height(36)
-                .backgroundColor('#FFEBEE').fontColor('#D32F2F')
-                .onClick(() => this.remove(area))
+              if (this.editingId === area.id) {
+                Row({ space: 10 }) {
+                  TextInput({ placeholder: '新的区域名称', text: this.editName })
+                    .onChange((v: string) => this.editName = v)
+                    .backgroundColor('#F7F7F7').layoutWeight(1)
+                  Button('保存').fontSize(13).height(36)
+                    .onClick(() => this.saveRename(area))
+                  Button('取消').fontSize(13).height(36)
+                    .backgroundColor('#F1F3F5').fontColor('#5E5E66')
+                    .onClick(() => this.editingId = 0)
+                }
+                .width('100%')
+              } else {
+                Text('改名 ›').fontSize(13).fontColor('#007DFF')
+                  .onClick(() => this.startRename(area))
+              }
             }
             .width('100%').padding(16).backgroundColor(Color.White).borderRadius(16)
+            .alignItems(HorizontalAlign.Start)
           })
         }
         .width('92%').padding({ top: 16, bottom: 40 })
