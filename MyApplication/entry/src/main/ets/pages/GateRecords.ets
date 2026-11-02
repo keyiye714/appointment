@@ -25,7 +25,7 @@ export struct GateRecords {
   async loadList() {
     const res = await NetworkService.getGateRecords();
     this.records = res.ok && res.data ? res.data : [];
-    // 轮询会反复走这里，limit 不能重置，否则「加载更多」10 秒后被折回去
+    this.limit = 20;
   }
 
   fmt(t: string): string {

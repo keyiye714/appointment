@@ -247,10 +247,10 @@ export struct HostPage {
               .fontSize(12).fontColor('#8E8E93').width('100%')
           }
 
-          // ---------- 异常提醒 ----------
+          // ---------- 异常上报 ----------
           if (this.reporting) {
             Column({ space: 12 }) {
-              Text('异常提醒').fontSize(15).fontWeight(FontWeight.Bold).width('100%')
+              Text('上报异常').fontSize(15).fontWeight(FontWeight.Bold).width('100%')
               Text('约的人来了但形迹可疑、有人冒名顶替、或者访客在校内滋事，'
                 + '填在这里，管理员会收到工单。')
                 .fontSize(12).fontColor('#8E8E93').width('100%')
@@ -270,7 +270,7 @@ export struct HostPage {
             .width('100%').padding(18).backgroundColor(Color.White).borderRadius(20)
             .alignItems(HorizontalAlign.Start)
           } else {
-            Button('发送异常提醒')
+            Button('上报异常情况')
               .width('100%').height(46).fontSize(15)
               .backgroundColor('#FFEBEE').fontColor('#D32F2F').borderRadius(23)
               .onClick(() => this.reporting = true)

@@ -25,8 +25,6 @@ struct AdminAppointmentsPage {
   @State credentialLeft: number = 0;
   @State credentialQr: string = '';
   private timerId: number = -1;
-  /** 实时刷新定时器，-1 表示没开 */
-  private pollTimer: number = -1;
 
   private filters: string[] = ['', 'PENDING_HOST', 'PENDING_ADMIN', 'APPROVED', 'INSIDE', 'FINISHED',
     'REJECTED_HOST', 'REJECTED_ADMIN', 'CANCELLED', 'EXPIRED', 'NO_SHOW'];
@@ -38,7 +36,6 @@ struct AdminAppointmentsPage {
       this.statusFilter = params['status'];
     }
     await this.load();
-    this.pollTimer = setInterval(() => { this.load(); }, 10000);
   }
 
   onPageShow() {
@@ -57,16 +54,12 @@ struct AdminAppointmentsPage {
 
   aboutToDisappear() {
     this.stopTimer();
-    if (this.pollTimer !== -1) {
-      clearInterval(this.pollTimer);
-      this.pollTimer = -1;
-    }
   }
 
   async load() {
     const res = await NetworkService.getAllAppointments(this.statusFilter);
     this.list = res.ok && res.data ? res.data : [];
-    // 轮询会反复走这里，limit 不能重置，否则用户点了「加载更多」10 秒后被折回去
+    this.limit = 20;
     this.loading = false;
   }
 

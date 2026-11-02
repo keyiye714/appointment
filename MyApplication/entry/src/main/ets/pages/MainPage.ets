@@ -42,37 +42,8 @@ struct MainPage {
    */
   @State refreshTick: number = 0;
 
-  /** 实时刷新定时器，-1 表示没开 */
-  private pollTimer: number = -1;
-
   aboutToAppear(): void {
     this.loadNotices();
-    this.startPolling();
-  }
-
-  aboutToDisappear(): void {
-    this.stopPolling();
-  }
-
-  /**
-   * 各角色的「实时提醒」都靠这里：后端没有推送通道，客户端每 10 秒拉一次消息，
-   * 同时把 refreshTick 往前推，让首页和记录页的列表跟着重拉——
-   * 受访人能看到新投递的预约，访客能看到审批结果，门卫能看到新的进出记录。
-   * ponytail: 10 秒轮询，要真正的服务器推送就换 WebSocket。
-   */
-  private startPolling() {
-    this.stopPolling();
-    this.pollTimer = setInterval(() => {
-      this.loadNotices();
-      this.refreshTick++;
-    }, 10000);
-  }
-
-  private stopPolling() {
-    if (this.pollTimer !== -1) {
-      clearInterval(this.pollTimer);
-      this.pollTimer = -1;
-    }
   }
 
   /**
@@ -82,12 +53,6 @@ struct MainPage {
    */
   onPageShow(): void {
     this.refreshTick++;
-    this.startPolling();
-  }
-
-  /** 跳到子页面时停掉，别在后台白耗请求；返回时 onPageShow 再开 */
-  onPageHide(): void {
-    this.stopPolling();
   }
 
   async loadNotices() {
