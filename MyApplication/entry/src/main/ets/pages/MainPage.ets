@@ -1,10 +1,11 @@
 import { router } from '@kit.ArkUI';
-import { NetworkService, AppNotification } from '../utils/NetworkService';
+import { NetworkService, AppNotification, ExceptionTicket } from '../utils/NetworkService';
 import { VisitorPage } from './VisitorPage';
-import { VisitorAppointments } from './VisitorAppointments';
+import { VisitorAppointmentHub } from './VisitorAppointmentHub';
 import { HostPage } from './HostPage';
 import { HostAppointments } from './HostAppointments';
 import { AdminPage } from './AdminPage';
+import { AdminWorkbench } from './AdminWorkbench';
 import { GatePage } from './GatePage';
 import { GateRecords } from './GateRecords';
 import { Appointment } from '../models/Appointment';
@@ -27,6 +28,8 @@ struct MainPage {
   @State building: string = AppStorage.get<string>('dormBuilding') || '';
   @State room: string = AppStorage.get<string>('dormRoom') || '';
   @State notices: AppNotification[] = [];
+  /** 消息页筛选：ALL 全部 / REMINDER 只看提醒记录 */
+  @State noticeFilter: string = 'ALL';
   /** 「我的」页里的修改密码表单 */
   @State changingPwd: boolean = false;
   @State oldPwd: string = '';
@@ -35,6 +38,14 @@ struct MainPage {
   @State statA: number = 0;
   @State statB: number = 0;
   @State statC: number = 0;
+  /** 访客的统计是 6 个数，第二行单独放 */
+  @State statD: number = 0;
+  @State statE: number = 0;
+  @State statF: number = 0;
+  /** 管理员要显示三行 9 个数 */
+  @State statG: number = 0;
+  @State statH: number = 0;
+  @State statI: number = 0;
   /**
    * 每次切页签 +1，传给记录页触发重新拉取。
    * 记录页的数据会被首页那个组件改动（提交预约、确认访客、核销），
@@ -42,8 +53,62 @@ struct MainPage {
    */
   @State refreshTick: number = 0;
 
+  /** 实时刷新定时器，-1 表示没开 */
+  private pollTimer: number = -1;
+  /** 长轮询还在不在跑，页面销毁时置 false 让循环自己退出 */
+  private waiting: boolean = false;
+
   aboutToAppear(): void {
     this.loadNotices();
+    this.startPolling();
+    this.startWaiting();
+  }
+
+  aboutToDisappear(): void {
+    this.waiting = false;
+    this.stopPolling();
+  }
+
+  /**
+   * 消息实时推送：后端按住这个请求最多 30 秒，有人给自己写消息就立刻放行。
+   * 收到信号再拉一次列表——比原来干等 10 秒快得多，也不用 WebSocket。
+   * 超时（返回空数组）就直接重连，断网时间隔 3 秒重试，别空转打爆自己。
+   */
+  private async startWaiting() {
+    this.waiting = true;
+    while (this.waiting) {
+      const res = await NetworkService.waitNotifications();
+      if (!this.waiting) {
+        break;
+      }
+      const list = res.ok && res.data ? res.data : [];
+      if (list.length > 0) {
+        await this.loadNotices();
+        this.refreshTick++;
+      } else if (!res.ok) {
+        await new Promise<void>((resolve) => setTimeout(() => resolve(), 3000));
+      }
+    }
+  }
+
+  /**
+   * 兜底轮询：10 秒推一次 refreshTick，让首页/记录列表跟着重拉——
+   * 受访人能看到新投递的预约，访客能看到审批结果，门卫能看到新的进出记录。
+   * 消息本身走上面的长轮询（startWaiting），这条只保证其它数据不会太旧。
+   */
+  private startPolling() {
+    this.stopPolling();
+    this.pollTimer = setInterval(() => {
+      this.loadNotices();
+      this.refreshTick++;
+    }, 10000);
+  }
+
+  private stopPolling() {
+    if (this.pollTimer !== -1) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = -1;
+    }
   }
 
   /**
@@ -52,14 +117,63 @@ struct MainPage {
    * @Component 上的 onPageShow 不生效，只有 @Entry 页面才有，所以在这儿统一广播。
    */
   onPageShow(): void {
+    this.pageVisible = true;
     this.refreshTick++;
+    this.startPolling();
+    this.popReminder();
+  }
+
+  /** 跳到子页面时停掉，别在后台白耗请求；返回时 onPageShow 再开 */
+  onPageHide(): void {
+    this.pageVisible = false;
+    this.stopPolling();
   }
 
   async loadNotices() {
     const res = await NetworkService.getNotifications();
     if (res.ok && res.data) {
       this.notices = res.data;
+      this.popReminder();
     }
+  }
+
+  /** 消息页当前要显示的列表：「提醒记录」只留到访提醒 */
+  shownNotices(): AppNotification[] {
+    if (this.noticeFilter === 'REMINDER') {
+      return this.notices.filter((n: AppNotification) => n.type === 'REMINDER');
+    }
+    return this.notices;
+  }
+
+  /** 已经弹过的提醒 id，防止轮询反复弹同一条 */
+  private poppedReminders: number[] = [];
+  /** 正在显示的提醒。拆成简单类型，接口对象塞进 @State 有时不触发重绘 */
+  @State showReminder: boolean = false;
+  @State reminderTitle: string = '';
+  @State reminderContent: string = '';
+  private pendingReminder: AppNotification | null = null;
+  /** 子页面盖住时不弹，回到首页再弹 */
+  private pageVisible: boolean = true;
+
+  /**
+   * 到访提醒（后端 REMINDER）到了就弹窗，弹完标已读——
+   * 列表里还留着这条，消息页可以当提醒记录翻。
+   */
+  private popReminder() {
+    if (!this.pageVisible || this.showReminder) {
+      return;
+    }
+    const hit = this.notices.find((n: AppNotification) =>
+      n.type === 'REMINDER' && !n.read && this.poppedReminders.indexOf(n.id) < 0);
+    if (!hit) {
+      return;
+    }
+    console.info('[REMINDER] pop id=' + hit.id + ' title=' + hit.title);
+    this.poppedReminders.push(hit.id);
+    this.pendingReminder = hit;
+    this.reminderTitle = hit.title;
+    this.reminderContent = hit.content;
+    this.showReminder = true;
   }
 
   /**
@@ -71,18 +185,25 @@ struct MainPage {
       const res = await NetworkService.getMyAppointments();
       if (res.ok && res.data) {
         const list: Appointment[] = res.data;
-        this.statA = list.length;
-        this.statB = list.filter((a: Appointment) => a.status === 'APPROVED' || a.status === 'INSIDE').length;
-        this.statC = list.filter((a: Appointment) => a.status === 'FINISHED').length;
+        const count = (s: string): number => list.filter((a: Appointment) => a.status === s).length;
+        this.statA = count('PENDING_HOST');
+        this.statB = count('PENDING_ADMIN');
+        this.statC = count('APPROVED') + count('INSIDE');
+        this.statD = count('FINISHED');
+        this.statE = count('NO_SHOW');
+        this.statF = count('REJECTED_HOST') + count('REJECTED_ADMIN');
       }
     } else if (this.role === 'HOST') {
       const res = await NetworkService.getHostAll();
       if (res.ok && res.data) {
         const list: Appointment[] = res.data;
-        this.statA = list.filter((a: Appointment) => a.status === 'PENDING_HOST').length;
-        this.statB = list.filter((a: Appointment) =>
-          a.status === 'PENDING_ADMIN' || a.status === 'APPROVED' || a.status === 'INSIDE').length;
-        this.statC = list.filter((a: Appointment) => a.status === 'FINISHED').length;
+        const count = (st: string): number => list.filter((a: Appointment) => a.status === st).length;
+        this.statA = count('PENDING_HOST');
+        this.statB = count('PENDING_ADMIN');
+        this.statC = count('APPROVED');
+        this.statD = count('INSIDE');
+        this.statE = count('FINISHED');
+        this.statF = count('REJECTED_HOST');
       }
     } else if (this.role === 'GUARD') {
       const res = await NetworkService.getGateOverview();
@@ -92,26 +213,43 @@ struct MainPage {
         this.statC = res.data.insideCount;
       }
     } else {
-      const res = await NetworkService.getAdminStats();
-      if (res.ok && res.data) {
-        this.statA = res.data.overview.totalAppointments;
-        this.statB = res.data.overview.pendingAdmin;
-        this.statC = res.data.overview.openTickets;
+      // 管理员：原来工作台上那 8 个概览数字全搬到这里
+      const pending = await NetworkService.getAdminPending();
+      this.statA = pending.ok && pending.data ? pending.data.length : 0;
+
+      const tickets = await NetworkService.getExceptions();
+      const tl: ExceptionTicket[] = tickets.ok && tickets.data ? tickets.data : [];
+      this.statB = tl.filter((t: ExceptionTicket) => t.status === 'PENDING').length;
+
+      const roster = await NetworkService.getAllRoster();
+      this.statF = roster.ok && roster.data ? roster.data.length : 0;
+
+      const areas = await NetworkService.getAllAreas();
+      this.statG = areas.ok && areas.data ? areas.data.length : 0;
+
+      const stats = await NetworkService.getAdminStats();
+      if (stats.ok && stats.data) {
+        const ov = stats.data.overview;
+        this.statC = ov.todayAppointments;
+        this.statD = ov.insideCount;
+        this.statE = ov.overdueCount;
+        this.statH = ov.userCount;
+        this.statI = ov.blacklistCount;
       }
     }
   }
 
   private statLabels(): string[] {
     if (this.role === 'HOST') {
-      return ['待我确认', '已通过', '已完成'];
+      return ['待我确认', '待管理员审批', '已通过'];
     }
     if (this.role === 'GUARD') {
       return ['今日进校', '今日离校', '校内访客'];
     }
     if (this.role === 'ADMIN') {
-      return ['全部预约', '待终审', '待处理工单'];
+      return ['待审批', '异常工单', '今日预约'];
     }
-    return ['累计预约', '可通行', '已完成'];
+    return ['待受访人确认', '待管理员审批', '可通行'];
   }
 
   private roleHint(): string {
@@ -150,6 +288,14 @@ struct MainPage {
     await this.loadNotices();
   }
 
+  /** 手动标回未读（点一下已读的消息就变未读） */
+  async markUnread(n: AppNotification) {
+    const res = await NetworkService.markNoticeUnread(n.id);
+    if (res.ok) {
+      await this.loadNotices();
+    }
+  }
+
   async submitChangePwd() {
     if (!this.oldPwd || !this.newPwd) {
       this.getUIContext().showAlertDialog({ message: '原密码和新密码都不能为空' });
@@ -157,6 +303,10 @@ struct MainPage {
     }
     if (this.newPwd.length < 6) {
       this.getUIContext().showAlertDialog({ message: '新密码至少 6 位' });
+      return;
+    }
+    if (this.newPwd === this.oldPwd) {
+      this.getUIContext().showAlertDialog({ message: '新密码不能和原密码相同' });
       return;
     }
     const res = await NetworkService.changePassword(this.oldPwd, this.newPwd);
@@ -187,37 +337,32 @@ struct MainPage {
     return '访客';
   }
 
+  /** 所有角色的首页都是公告栏，各自动作在自己的页签里 */
   private homeTitle(): string {
-    if (this.role === 'ADMIN') return '管理后台';
-    if (this.role === 'GUARD') return '门岗核销';
-    if (this.role === 'HOST') return '来访确认';
-    return '访客预约';
+    return '校园公告';
   }
 
-  /** 只有管理员没有「记录」页签，页签索引得跟着角色算，不能写死 */
-  private hasRecordTab(): boolean {
-    return this.role !== 'ADMIN';
-  }
-
+  /** 第二个页签：访客预约 / 受访人访客记录 / 门卫进出记录 / 管理员工作台 */
   private recordTitle(): string {
     if (this.role === 'HOST') return '访客记录';
     if (this.role === 'GUARD') return '进出记录';
-    return '我的预约';
+    if (this.role === 'ADMIN') return '工作台';
+    return '预约';
   }
 
   private tabTitle(): string {
     if (this.currentIndex === 0) return this.homeTitle();
-    if (this.hasRecordTab() && this.currentIndex === 1) return this.recordTitle();
-    return this.currentIndex === (this.hasRecordTab() ? 2 : 1) ? '消息通知' : '我的';
+    if (this.currentIndex === 1) return this.recordTitle();
+    return this.currentIndex === 2 ? '消息通知' : '我的';
   }
 
-  /** 「消息」页签的下标，同样跟着角色算 */
+  /** 消息页签的下标：四种角色都是第三个 */
   private noticeIndex(): number {
-    return this.hasRecordTab() ? 2 : 1;
+    return 2;
   }
 
   private profileIndex(): number {
-    return this.noticeIndex() + 1;
+    return 3;
   }
 
   /** 后端给的是 2026-10-24T14:30:00，界面上只留到分钟 */
@@ -227,6 +372,7 @@ struct MainPage {
   }
 
   build() {
+    Stack({ alignContent: Alignment.Center }) {
     Column() {
       // 顶栏
       Column({ space: 2 }) {
@@ -240,19 +386,24 @@ struct MainPage {
           this.HomeTab()
         }.tabBar('首页')
 
-        // 记录页签按角色换内容；管理员没这类东西，就不给这个页签
+        // 记录页签按角色换内容
         if (this.role === 'VISITOR') {
           TabContent() {
-            VisitorAppointments({ tick: this.refreshTick })
-          }.tabBar('我的预约')
+            // 访客的「记录 + 发起预约」合在这一个页签里，二级切换
+            VisitorAppointmentHub({ tick: this.refreshTick })
+          }.tabBar(this.recordTitle())
         } else if (this.role === 'HOST') {
           TabContent() {
             HostAppointments({ tick: this.refreshTick })
-          }.tabBar('访客记录')
+          }.tabBar(this.recordTitle())
         } else if (this.role === 'GUARD') {
           TabContent() {
             GateRecords({ tick: this.refreshTick })
-          }.tabBar('进出记录')
+          }.tabBar(this.recordTitle())
+        } else {
+          TabContent() {
+            AdminWorkbench({ tick: this.refreshTick })
+          }.tabBar(this.recordTitle())
         }
 
         TabContent() {
@@ -282,6 +433,57 @@ struct MainPage {
       })
     }
     .width('100%').height('100%').backgroundColor('#F7F9FA')
+
+    // 到访提醒浮层，盖在页签之上
+    if (this.showReminder) {
+      this.ReminderPopup()
+    }
+    }
+    .width('100%').height('100%')
+  }
+
+  /**
+   * 到访提醒弹窗。没用系统 showAlertDialog——登录跳转刚完成时它会静默不显示，
+   * 自绘一层遮罩最稳，也方便把提醒做得显眼一点。
+   */
+  @Builder
+  ReminderPopup() {
+    Column() {
+      Column({ space: 14 }) {
+        Row({ space: 10 }) {
+          SymbolGlyph($r('sys.symbol.info_circle')).fontSize(24).fontColor(['#FF9500'])
+          Text(this.reminderTitle).fontSize(18).fontWeight(FontWeight.Bold)
+            .fontColor('#18181A').layoutWeight(1)
+        }
+        .width('100%')
+
+        Text(this.reminderContent)
+          .fontSize(14).fontColor('#5E5E66').width('100%').lineHeight(22)
+
+        Text('提醒会留在「消息 - 提醒」里，随时可以回看')
+          .fontSize(12).fontColor('#8E8E93').width('100%')
+
+        Button('知道了')
+          .width('100%').height(44).fontSize(15)
+          .backgroundColor('#007DFF').borderRadius(22)
+          .onClick(() => this.closeReminder())
+      }
+      .width('82%').padding(22).backgroundColor(Color.White).borderRadius(20)
+      .alignItems(HorizontalAlign.Start)
+      .shadow({ radius: 24, color: '#33000000', offsetX: 0, offsetY: 6 })
+    }
+    .width('100%').height('100%')
+    .backgroundColor('#66000000')
+    .justifyContent(FlexAlign.Center)
+  }
+
+  private closeReminder() {
+    const hit = this.pendingReminder;
+    this.showReminder = false;
+    this.pendingReminder = null;
+    if (hit) {
+      this.markRead(hit);
+    }
   }
 
   @Builder
@@ -324,6 +526,25 @@ struct MainPage {
       } else {
         Scroll() {
           Column({ space: 12 }) {
+            // 提醒记录单独可翻，日程提醒都在这儿留底
+            Row({ space: 10 }) {
+              Text('全部消息')
+                .fontSize(13)
+                .padding({ left: 14, right: 14, top: 6, bottom: 6 })
+                .borderRadius(15)
+                .backgroundColor(this.noticeFilter === 'ALL' ? '#007DFF' : '#F1F3F5')
+                .fontColor(this.noticeFilter === 'ALL' ? Color.White : '#5E5E66')
+                .onClick(() => this.noticeFilter = 'ALL')
+              Text('提醒 (' + this.notices.filter((n: AppNotification) => n.type === 'REMINDER').length + ')')
+                .fontSize(13)
+                .padding({ left: 14, right: 14, top: 6, bottom: 6 })
+                .borderRadius(15)
+                .backgroundColor(this.noticeFilter === 'REMINDER' ? '#007DFF' : '#F1F3F5')
+                .fontColor(this.noticeFilter === 'REMINDER' ? Color.White : '#5E5E66')
+                .onClick(() => this.noticeFilter = 'REMINDER')
+            }
+            .width('100%')
+
             Row() {
               Text('共 ' + this.notices.length + ' 条，' + this.unreadCount() + ' 条未读')
                 .fontSize(12).fontColor('#8E8E93').layoutWeight(1)
@@ -334,7 +555,11 @@ struct MainPage {
             }
             .width('100%')
 
-            ForEach(this.notices, (n: AppNotification) => {
+            if (this.shownNotices().length === 0) {
+              Text('还没有提醒记录').fontSize(13).fontColor('#8E8E93')
+                .width('100%').padding(30).textAlign(TextAlign.Center)
+            } else {
+            ForEach(this.shownNotices(), (n: AppNotification) => {
               Column({ space: 6 }) {
                 Row({ space: 6 }) {
                   if (!n.read) {
@@ -347,6 +572,13 @@ struct MainPage {
                 .width('100%')
 
                 Text(n.content).fontSize(13).fontColor(n.read ? '#8E8E93' : '#5E5E66').width('100%')
+
+                // 已读的给个「标为未读」，未读的点卡片本身变已读
+                if (n.read) {
+                  Text('标为未读').fontSize(11).fontColor('#8E8E93')
+                    .padding({ top: 4 })
+                    .onClick(() => this.markUnread(n))
+                }
               }
               .width('100%').padding(16)
               .backgroundColor(n.read ? Color.White : '#F0F6FF')
@@ -355,6 +587,7 @@ struct MainPage {
               .shadow({ radius: 6, color: '#0A000000', offsetX: 0, offsetY: 2 })
               .onClick(() => this.markRead(n))
             }, (n: AppNotification) => n.id.toString() + (n.read ? 'r' : 'u'))
+            }
           }
           .width('92%').padding({ bottom: 30 })
         }
@@ -381,11 +614,40 @@ struct MainPage {
         Column({ space: 10 }) {
           Text('我的数据').fontSize(15).fontWeight(FontWeight.Bold).width('100%')
           Row() {
-            MetricCell({ label: this.statLabels()[0], value: this.statA.toString(), color: '#007DFF', pad: 6 })
-            MetricCell({ label: this.statLabels()[1], value: this.statB.toString(), color: '#00B578', pad: 6 })
-            MetricCell({ label: this.statLabels()[2], value: this.statC.toString(), color: '#8E8E93', pad: 6 })
+            MetricCell({ label: this.statLabels()[0], value: this.statA.toString(), color: '#FF9500', pad: 6 })
+            MetricCell({ label: this.statLabels()[1], value: this.statB.toString(), color: '#FF9500', pad: 6 })
+            MetricCell({ label: this.statLabels()[2], value: this.statC.toString(), color: '#00B578', pad: 6 })
           }
           .width('100%')
+          // 访客和受访人的预约统计都有 6 项，第二行单独放
+          if (this.role === 'VISITOR') {
+            Row() {
+              MetricCell({ label: '已完成', value: this.statD.toString(), color: '#8E8E93', pad: 6 })
+              MetricCell({ label: '未到访', value: this.statE.toString(), color: '#8E8E93', pad: 6 })
+              MetricCell({ label: '被拒绝', value: this.statF.toString(), color: '#D32F2F', pad: 6 })
+            }
+            .width('100%')
+          } else if (this.role === 'HOST') {
+            Row() {
+              MetricCell({ label: '访客在校内', value: this.statD.toString(), color: '#007DFF', pad: 6 })
+              MetricCell({ label: '已完成', value: this.statE.toString(), color: '#8E8E93', pad: 6 })
+              MetricCell({ label: '我拒绝过', value: this.statF.toString(), color: '#D32F2F', pad: 6 })
+            }
+            .width('100%')
+          } else if (this.role === 'ADMIN') {
+            Row() {
+              MetricCell({ label: '校内人数', value: this.statD.toString(), color: '#007DFF', pad: 6 })
+              MetricCell({ label: '超时未离校', value: this.statE.toString(), color: '#D32F2F', pad: 6 })
+              MetricCell({ label: '名册人数', value: this.statF.toString(), color: '#007DFF', pad: 6 })
+            }
+            .width('100%')
+            Row() {
+              MetricCell({ label: '访问区域', value: this.statG.toString(), color: '#00B578', pad: 6 })
+              MetricCell({ label: '系统账号', value: this.statH.toString(), color: '#18181A', pad: 6 })
+              MetricCell({ label: '黑名单', value: this.statI.toString(), color: '#8E8E93', pad: 6 })
+            }
+            .width('100%')
+          }
         }
         .width('100%').padding(18).backgroundColor(Color.White).borderRadius(20)
         .alignItems(HorizontalAlign.Start)
@@ -442,7 +704,7 @@ struct MainPage {
           Text(this.roleHint()).fontSize(13).fontColor('#5E5E66').width('100%')
           Divider().color('#F1F3F5')
           Text('· 预约需受访人确认、管理员审批，通过后方可进校').fontSize(12).fontColor('#8E8E93').width('100%')
-          Text('· 动态通行码每 60 秒刷新，请勿截图转发他人').fontSize(12).fontColor('#8E8E93').width('100%')
+          Text('· 动态通行码每 5 分钟刷新，请勿截图转发他人').fontSize(12).fontColor('#8E8E93').width('100%')
           Text('· 离校时请到门岗核销，超时未离校会产生异常提醒').fontSize(12).fontColor('#8E8E93').width('100%')
           Divider().color('#F1F3F5')
           this.InfoRow('系统版本', 'v1.0.0')

@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -31,14 +32,16 @@ public class ScheduleTasks {
     @Autowired private AdminNotifier adminNotifier;
     @Autowired private OpLogger opLogger;
 
-    /** 17:30 提醒仍在校内的访客尽快离校 */
-    @Scheduled(cron = "0 30 17 * * ?")
+    // 闭校相关的两个定时任务先停用（演示期不做 17:30/18:00 的时间管控）。
+    // 方法本身保留，管理员仍可在「系统工具」里手动触发。
+    // /** 17:30 提醒仍在校内的访客尽快离校 */
+    // @Scheduled(cron = "0 30 17 * * ?")
     public void remindBeforeClosing() {
         remind();
     }
 
-    /** 18:00 闭校，还没离校记录的立刻判为异常 */
-    @Scheduled(cron = "0 0 18 * * ?")
+    // /** 18:00 闭校，还没离校记录的立刻判为异常 */
+    // @Scheduled(cron = "0 0 18 * * ?")
     public void markOverdue() {
         overdue();
     }
@@ -192,6 +195,11 @@ public class ScheduleTasks {
         int count = 0;
         for (Appointment app : appointmentRepository.findByStatus("APPROVED")) {
             if (app.getVisitDate() == null || app.getVisitTimeEnd() == null) {
+                continue;
+            }
+            // 当天不判未到访：晚到的访客当天仍应能出示通行码，
+            // 第二天才收尾，否则 17:00 一过码就没了，人还在校门口
+            if (!app.getVisitDate().isBefore(LocalDate.now())) {
                 continue;
             }
             if (LocalDateTime.of(app.getVisitDate(), app.getVisitTimeEnd()).isAfter(now)) {

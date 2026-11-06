@@ -4,6 +4,7 @@ import com.campus.visitor_system.config.RequireRole;
 import com.campus.visitor_system.entity.*;
 import com.campus.visitor_system.repository.*;
 import com.campus.visitor_system.util.AdminNotifier;
+import com.campus.visitor_system.util.NotificationHub;
 import com.campus.visitor_system.util.TotpUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +38,7 @@ public class GateController {
     @Autowired private AccessRecordRepository accessRecordRepository;
     @Autowired private ExceptionTicketRepository exceptionTicketRepository;
     @Autowired private NotificationRepository notificationRepository;
+    @Autowired private NotificationHub notificationHub;
     @Autowired private AdminNotifier adminNotifier;
     @Autowired private AreaRepository areaRepository;
 
@@ -107,6 +109,11 @@ public class GateController {
 
             notify(app.getHostUsername(), "您的访客已入校",
                     app.getVisitorName() + " 已于 " + LocalDateTime.now().toLocalTime().withNano(0) + " 进校", "GATE");
+            // 门卫自己的消息页也要留一条核销记录，不然「消息」永远是空的
+            notify(me.getUsername(), "进校登记成功",
+                    app.getVisitorName() + "（受访人 " + app.getHostName() + "）"
+                            + LocalDateTime.now().toLocalTime().withNano(0) + " 从"
+                            + (req.getGateName() == null ? "门岗" : req.getGateName()) + "进校", "GATE");
 
             return ok(response, "进入登记成功，请放行");
         }
@@ -127,6 +134,11 @@ public class GateController {
 
         app.setStatus("FINISHED");
         appointmentRepository.save(app);
+
+        notify(me.getUsername(), "离校登记成功",
+                app.getVisitorName() + "（受访人 " + app.getHostName() + "）"
+                        + LocalDateTime.now().toLocalTime().withNano(0) + " 从"
+                        + (req.getGateName() == null ? "门岗" : req.getGateName()) + "离校", "GATE");
 
         return ok(response, "离开登记成功，本次访问已结束");
     }
@@ -173,6 +185,9 @@ public class GateController {
 
         app.setStatus("FINISHED");
         appointmentRepository.save(app);
+        notify(record.getOperatorName(), "补登记离校成功",
+                app.getVisitorName() + "（受访人 " + app.getHostName() + "）"
+                        + record.getExitTime().toLocalTime().withNano(0) + " 已登记离校", "GATE");
         return ok(response, "已登记离校，本次访问结束");
     }
 
@@ -235,10 +250,20 @@ public class GateController {
         ticket.setStatus("PENDING");
         ticket.setCreatedAt(LocalDateTime.now());
         ticket.setHandledAt(null);
+        // 门卫核销输入框里还留着码，说明是这条预约出的问题，顺手关联上；
+        // 没带码（尾随、人证不符这类）就保持不关联，描述里写清楚即可
+        if (!isBlank(ticket.getCode())) {
+            Appointment app = findByCode(ticket.getCode().trim());
+            if (app != null) {
+                ticket.setAppointmentId(app.getId());
+            }
+        }
         exceptionTicketRepository.save(ticket);
         adminNotifier.notifyAdmins("门岗上报异常",
                 ticket.getDescription() + "（上报人：" + ticket.getReporter() + "）", "EXCEPTION");
-        return ok(response, "异常已登记，已通知管理员");
+        return ok(response, ticket.getAppointmentId() != null
+                ? "异常已登记，并关联预约 #" + ticket.getAppointmentId() + "，已通知管理员"
+                : "异常已登记，已通知管理员");
     }
 
     /**
@@ -253,6 +278,8 @@ public class GateController {
         candidates.addAll(appointmentRepository.findByStatus("INSIDE"));
         // OVERDUE 也要能查到，门卫再次扫码才能给出「已超时未离校」的明确提示
         candidates.addAll(appointmentRepository.findByStatus("OVERDUE"));
+        // 当天晚到的（被标了未到访）也要认码，否则访客手机上明明有码，门卫一扫却说无效
+        candidates.addAll(appointmentRepository.findByStatus("NO_SHOW"));
         for (Appointment app : candidates) {
             if (TotpUtil.verify(app.getSecret(), code)) {
                 return app;
@@ -289,6 +316,7 @@ public class GateController {
         n.setContent(content);
         n.setType(type);
         notificationRepository.save(n);
+        notificationHub.wake(receiver);
     }
 
     private boolean isBlank(String s) {

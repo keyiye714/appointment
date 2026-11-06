@@ -1,5 +1,6 @@
 import { NetworkService, VisitLogItem } from '../utils/NetworkService';
 import { PageHeader } from './PageHeader';
+import { SearchBar, inDateRange } from './SearchBar';
 
 /**
  * 操作日志。管理员工作台点「操作日志」进来。
@@ -13,6 +14,23 @@ struct AdminLogPage {
   @State logs: VisitLogItem[] = [];
   @State loading: boolean = true;
   @State operationFilter: string = '';
+  /** 查询：关键字 + 操作日期区间 */
+  @State keyword: string = '';
+  @State dateFrom: string = '';
+  @State dateTo: string = '';
+
+  /** 关键字模糊匹配：操作类型、详情、操作人、时间 */
+  filtered(): VisitLogItem[] {
+    const k = this.keyword.trim();
+    return this.logs.filter((log: VisitLogItem) => {
+      const hit = !k ||
+        this.opText(log.operation).includes(k) ||
+        (log.detail || '').includes(k) ||
+        (log.operator || '').includes(k) ||
+        (log.logTime || '').includes(k);
+      return hit && inDateRange((log.logTime || '').substring(0, 10), this.dateFrom, this.dateTo);
+    });
+  }
 
   /** 常见操作类型，点一下就是筛选 */
   private operations: string[] = [
@@ -108,17 +126,29 @@ struct AdminLogPage {
             + '不是人为操作。')
             .fontSize(12).fontColor('#8E8E93').width('100%')
 
+          SearchBar({
+            keyword: this.keyword,
+            dateFrom: this.dateFrom,
+            dateTo: this.dateTo,
+            placeholder: '搜索操作 / 详情 / 操作人 / 日期',
+            matched: this.filtered().length,
+            onKeyword: (v: string) => this.keyword = v,
+            onDateFrom: (v: string) => this.dateFrom = v,
+            onDateTo: (v: string) => this.dateTo = v
+          })
+
           if (this.loading) {
             Text('加载中...').fontSize(14).fontColor('#8E8E93').padding(30)
-          } else if (this.logs.length === 0) {
+          } else if (this.filtered().length === 0) {
             Column({ space: 12 }) {
               SymbolGlyph($r('sys.symbol.clock')).fontSize(50).fontColor(['#D1D1D6'])
-              Text('还没有日志记录').fontColor('#8E8E93')
+              Text(this.keyword || this.dateFrom || this.dateTo
+                ? '没有匹配的日志' : '还没有日志记录').fontColor('#8E8E93')
               Text('管理员做过的操作会自动记在这里').fontSize(12).fontColor('#C7C7CC')
             }
             .width('100%').padding(40)
           } else {
-            ForEach(this.logs, (log: VisitLogItem) => {
+            ForEach(this.filtered(), (log: VisitLogItem) => {
               Column({ space: 6 }) {
                 Row({ space: 10 }) {
                   Text(this.opText(log.operation))

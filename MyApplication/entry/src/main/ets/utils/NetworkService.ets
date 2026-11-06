@@ -74,6 +74,17 @@ export interface AppNotification {
   createdAt: string;
 }
 
+/** 校园公告，管理员发布，首页展示 */
+export interface Announcement {
+  id: number;
+  title: string;
+  content: string;
+  author: string;
+  /** 配图 id，没有配图时为空 */
+  imageId?: number;
+  createdAt: string;
+}
+
 export interface GateOverview {
   insideCount: number;
   overdueCount: number;
@@ -197,7 +208,8 @@ export class NetworkService {
   static async request<TResult, TData>(
     path: string,
     method: http.RequestMethod,
-    data?: TData
+    data?: TData,
+    readTimeoutMs: number = 5000
   ): Promise<ApiResult<TResult>> {
     const httpRequest = http.createHttp();
     try {
@@ -216,7 +228,8 @@ export class NetworkService {
         method: method,
         header: headers,
         connectTimeout: 5000,
-        readTimeout: 5000
+        // 消息长轮询要挂 30 秒，默认 5 秒会被自己掐断
+        readTimeout: readTimeoutMs
       };
 
       // DELETE 没有请求体。给 extraData 塞空字符串会被 http 模块判成参数错误
@@ -335,7 +348,12 @@ export class NetworkService {
     return NetworkService.post<Record<string, string>>('/api/appointments/cancel/' + id);
   }
 
-  /** 取当前动态短码，60 秒变一次 */
+  /** 访客把自己列表里的一条记录删掉（后端只做隐藏标记） */
+  static deleteAppointment(id: number): Promise<ApiResult<Record<string, string>>> {
+    return NetworkService.del<Record<string, string>>('/api/appointments/' + id);
+  }
+
+  /** 取当前动态短码，5 分钟变一次 */
   static getCredential(id: number): Promise<ApiResult<Credential>> {
     return NetworkService.get<Credential>('/api/appointments/credential/' + id);
   }
@@ -470,8 +488,9 @@ export class NetworkService {
     return NetworkService.get<ExceptionTicket[]>('/api/admin/exceptions');
   }
 
-  static handleException(id: number, note: string): Promise<ApiResult<Record<string, string>>> {
-    const body: Record<string, string> = { 'note': note };
+  /** action: RESOLVE 只处理 / WARN 警告访客 / BLACKLIST 拉入黑名单 */
+  static handleException(id: number, note: string, action?: string): Promise<ApiResult<Record<string, string>>> {
+    const body: Record<string, string> = { 'note': note, 'action': action || 'RESOLVE' };
     return NetworkService.post<Record<string, string>>('/api/admin/exceptions/handle/' + id, body);
   }
 
@@ -495,8 +514,12 @@ export class NetworkService {
     return NetworkService.get<GateOverview>('/api/gate/overview');
   }
 
-  static reportGateException(description: string): Promise<ApiResult<Record<string, string>>> {
+  static reportGateException(description: string, code?: string): Promise<ApiResult<Record<string, string>>> {
     const body: Record<string, string> = { 'description': description };
+    // 输入框里还留着通行码就一起带上，后端据此关联到具体预约
+    if (code) {
+      body['code'] = code;
+    }
     return NetworkService.post<Record<string, string>>('/api/gate/exception', body);
   }
 
@@ -602,7 +625,80 @@ export class NetworkService {
     return NetworkService.get<AppNotification[]>('/api/notifications');
   }
 
+  /**
+   * 消息长轮询：请求会挂最多 30 秒，期间有新消息后端立刻返回。
+   * 返回内容不用管（空数组），收到就当「有新消息了」这个信号，再去拉列表。
+   */
+  static waitNotifications(): Promise<ApiResult<Object[]>> {
+    return NetworkService.request<Object[], Object>(
+      '/api/notifications/wait', http.RequestMethod.GET, undefined, 40000);
+  }
+
   static markNoticeRead(id: number): Promise<ApiResult<Record<string, string>>> {
     return NetworkService.post<Record<string, string>>('/api/notifications/read/' + id);
+  }
+
+  static markNoticeUnread(id: number): Promise<ApiResult<Record<string, string>>> {
+    return NetworkService.post<Record<string, string>>('/api/notifications/unread/' + id);
+  }
+
+  // ==================== 校园公告 ====================
+
+  static getAnnouncements(): Promise<ApiResult<Announcement[]>> {
+    return NetworkService.get<Announcement[]>('/api/announcements');
+  }
+
+  static postAnnouncement(title: string, content: string, imageId: number = 0): Promise<ApiResult<Record<string, string>>> {
+    const body: Record<string, string> = { 'title': title, 'content': content };
+    if (imageId > 0) {
+      body['imageId'] = imageId.toString();
+    }
+    return NetworkService.post<Record<string, string>>('/api/announcements', body);
+  }
+
+  static deleteAnnouncement(id: number): Promise<ApiResult<Record<string, string>>> {
+    return NetworkService.del<Record<string, string>>('/api/announcements/' + id);
+  }
+
+  static getAnnouncement(id: number): Promise<ApiResult<Announcement>> {
+    return NetworkService.get<Announcement>('/api/announcements/' + id);
+  }
+
+  /** 上传公告配图，返回图片 id（后端存库） */
+  static uploadAnnouncementImage(dataBase64: string, contentType: string): Promise<ApiResult<Record<string, string>>> {
+    const body: Record<string, string> = { 'data': dataBase64, 'contentType': contentType };
+    return NetworkService.post<Record<string, string>>('/api/announcements/upload', body);
+  }
+
+  /** 配图转成 data URL。Image 组件带不了 Authorization 头，只能自己下 */
+  static async getAnnouncementImage(id: number): Promise<string> {
+    const httpRequest = http.createHttp();
+    try {
+      const headers: Record<string, string> = { 'Accept': '*/*' };
+      const token = AppStorage.get<string>('token');
+      if (token) {
+        headers['Authorization'] = token;
+      }
+      const options: http.HttpRequestOptions = {
+        method: http.RequestMethod.GET,
+        header: headers,
+        expectDataType: http.HttpDataType.ARRAY_BUFFER,
+        connectTimeout: 5000,
+        readTimeout: 10000
+      };
+      const response = await httpRequest.request(
+        NetworkService.BASE + '/api/announcements/image/' + id, options);
+      if (response.responseCode !== 200) {
+        return '';
+      }
+      const bytes = new Uint8Array(response.result as ArrayBuffer);
+      const base64 = new util.Base64Helper().encodeToStringSync(bytes);
+      return 'data:image/jpeg;base64,' + base64;
+    } catch (e) {
+      console.error('[NETWORK] 公告图片下载失败: ' + JSON.stringify(e));
+      return '';
+    } finally {
+      httpRequest.destroy();
+    }
   }
 }

@@ -18,6 +18,7 @@ public class AdminNotifier {
 
     @Autowired private UserRepository userRepository;
     @Autowired private NotificationRepository notificationRepository;
+    @Autowired private NotificationHub notificationHub;
 
     public void notifyAdmins(String title, String content, String type) {
         for (User admin : userRepository.findByRole("ADMIN")) {
@@ -27,6 +28,7 @@ public class AdminNotifier {
             n.setContent(content);
             n.setType(type);
             notificationRepository.save(n);
+            notificationHub.wake(admin.getUsername());
         }
     }
 }

@@ -7,13 +7,13 @@ import java.security.SecureRandom;
 import java.util.Base64;
 
 /**
- * 基于时间的一次性密码（RFC 6238），用于生成每 60 秒变化的通行短码。
+ * 基于时间的一次性密码（RFC 6238），用于生成每 5 分钟变化的通行短码。
  * 静态二维码截图转发就能冒用，动态短码过期即废，这是防冒充的核心。
  */
 public final class TotpUtil {
 
-    /** 时间片长度，秒 */
-    private static final long STEP_SECONDS = 60;
+    /** 时间片长度，秒。演示用 5 分钟，正式环境可以调回 60 */
+    private static final long STEP_SECONDS = 300;
 
     private TotpUtil() {}
 

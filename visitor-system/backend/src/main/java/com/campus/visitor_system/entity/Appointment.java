@@ -39,7 +39,16 @@ public class Appointment {
     @Transient
     private String areaName;
 
-    /** 动态凭证密钥，审批通过时生成，客户端据此算每 60 秒变化的短码 */
+    /** 实际进校/离校时间。存 access_records 表，详情接口按 appointmentId 反查填充 */
+    @Transient
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm")
+    private LocalDateTime enterTime;
+
+    @Transient
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm")
+    private LocalDateTime exitTime;
+
+    /** 动态凭证密钥，审批通过时生成，客户端据此算每 5 分钟变化的短码 */
     @Column(length = 64)
     private String secret;
 
@@ -61,6 +70,13 @@ public class Appointment {
     /** 受访人催办是否已发过，避免每小时重复通知 */
     @Column(name = "host_reminded")
     private Boolean hostReminded = false;
+
+    /**
+     * 访客自己把这条记录从列表里删掉了。
+     * 不物理删——进出记录、异常工单还按 appointment_id 关联着，删了就成了孤儿数据。
+     */
+    @Column(name = "hidden")
+    private Boolean hidden = false;
 
     @Column(name = "pass_code", length = 50)
     private String passCode;
@@ -123,6 +139,9 @@ public class Appointment {
     public Boolean getHostReminded() { return hostReminded; }
     public void setHostReminded(Boolean hostReminded) { this.hostReminded = hostReminded; }
 
+    public Boolean getHidden() { return hidden; }
+    public void setHidden(Boolean hidden) { this.hidden = hidden; }
+
     public String getPassCode() { return passCode; }
     public void setPassCode(String passCode) { this.passCode = passCode; }
 
@@ -134,6 +153,11 @@ public class Appointment {
 
     public String getAreaName() { return areaName; }
     public void setAreaName(String areaName) { this.areaName = areaName; }
+
+    public LocalDateTime getEnterTime() { return enterTime; }
+    public void setEnterTime(LocalDateTime enterTime) { this.enterTime = enterTime; }
+    public LocalDateTime getExitTime() { return exitTime; }
+    public void setExitTime(LocalDateTime exitTime) { this.exitTime = exitTime; }
 
     public String getSecret() { return secret; }
     public void setSecret(String secret) { this.secret = secret; }

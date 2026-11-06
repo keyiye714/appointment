@@ -10,4 +10,7 @@ import java.util.List;
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
 
     List<Notification> findByReceiverOrderByCreatedAtDesc(String receiver);
+
+    /** 定时提醒去重用：同一个人同一条提醒只发一次 */
+    boolean existsByReceiverAndRefKey(String receiver, String refKey);
 }

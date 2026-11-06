@@ -46,4 +46,14 @@ public class ExceptionTicket {
 
     @Column(name = "handled_at")
     private LocalDateTime handledAt;
+
+    /**
+     * 上报时门卫手里那个 6 位通行码。不落库，只用来反查是哪条预约，
+     * 查到了就把 appointmentId 填上，管理员处理时能直接跳预约详情。
+     */
+    @Transient
+    private String code;
+
+    public String getCode() { return code; }
+    public void setCode(String code) { this.code = code; }
 }

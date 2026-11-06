@@ -3,6 +3,7 @@ import { NetworkService } from '../utils/NetworkService';
 import { Appointment } from '../models/Appointment';
 import { PageHeader } from './PageHeader';
 import { statusText, statusColor } from '../utils/AppointmentStatus';
+import { SearchBar, inDateRange } from './SearchBar';
 
 /**
  * 全部预约 + 通行凭证发放。管理员工作台点「全部预约」进来。
@@ -18,6 +19,10 @@ struct AdminAppointmentsPage {
   @State statusFilter: string = '';
   /** 一屏先渲染 20 条，多了点「加载更多」，避免一次铺几百个卡片 */
   @State limit: number = 20;
+  /** 查询：关键字 + 来访日期区间 */
+  @State keyword: string = '';
+  @State dateFrom: string = '';
+  @State dateTo: string = '';
 
   /** 正在展示动态码的预约 id，0 表示没在展示 */
   @State credentialFor: number = 0;
@@ -25,6 +30,8 @@ struct AdminAppointmentsPage {
   @State credentialLeft: number = 0;
   @State credentialQr: string = '';
   private timerId: number = -1;
+  /** 实时刷新定时器，-1 表示没开 */
+  private pollTimer: number = -1;
 
   private filters: string[] = ['', 'PENDING_HOST', 'PENDING_ADMIN', 'APPROVED', 'INSIDE', 'FINISHED',
     'REJECTED_HOST', 'REJECTED_ADMIN', 'CANCELLED', 'EXPIRED', 'NO_SHOW'];
@@ -36,6 +43,7 @@ struct AdminAppointmentsPage {
       this.statusFilter = params['status'];
     }
     await this.load();
+    this.pollTimer = setInterval(() => { this.load(); }, 10000);
   }
 
   onPageShow() {
@@ -54,17 +62,37 @@ struct AdminAppointmentsPage {
 
   aboutToDisappear() {
     this.stopTimer();
+    if (this.pollTimer !== -1) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = -1;
+    }
   }
 
   async load() {
     const res = await NetworkService.getAllAppointments(this.statusFilter);
     this.list = res.ok && res.data ? res.data : [];
-    this.limit = 20;
+    // 轮询会反复走这里，limit 不能重置，否则用户点了「加载更多」10 秒后被折回去
     this.loading = false;
   }
 
+  /** 关键字模糊匹配 + 来访日期区间 */
+  filtered(): Appointment[] {
+    const k = this.keyword.trim();
+    return this.list.filter((a: Appointment) => {
+      const hit = !k ||
+        (a.visitorName || '').includes(k) ||
+        (a.hostName || '').includes(k) ||
+        (a.visitReason || '').includes(k) ||
+        (a.visitDate || '').includes(k) ||
+        (a.areaName || '').includes(k) ||
+        (a.visitorPhone || '').includes(k) ||
+        statusText(a.status, a.visitDate).includes(k);
+      return hit && inDateRange(a.visitDate || '', this.dateFrom, this.dateTo);
+    });
+  }
+
   visible(): Appointment[] {
-    return this.list.slice(0, this.limit);
+    return this.filtered().slice(0, this.limit);
   }
 
   async switchFilter(status: string) {
@@ -155,6 +183,17 @@ struct AdminAppointmentsPage {
             + '访客手机没电时用得上。')
             .fontSize(12).fontColor('#8E8E93').width('100%')
 
+          SearchBar({
+            keyword: this.keyword,
+            dateFrom: this.dateFrom,
+            dateTo: this.dateTo,
+            placeholder: '搜索访客 / 受访人 / 事由 / 日期',
+            matched: this.filtered().length,
+            onKeyword: (v: string) => this.keyword = v,
+            onDateFrom: (v: string) => this.dateFrom = v,
+            onDateTo: (v: string) => this.dateTo = v
+          })
+
           Button('+ 新增预约')
             .width('100%').height(46).fontSize(15)
             .backgroundColor('#E8F1FF').fontColor('#007DFF').borderRadius(23)
@@ -162,12 +201,11 @@ struct AdminAppointmentsPage {
 
           if (this.loading) {
             Text('加载中...').fontSize(14).fontColor('#8E8E93').padding(30)
-          } else if (this.list.length === 0) {
+          } else if (this.filtered().length === 0) {
             Column({ space: 12 }) {
               SymbolGlyph($r('sys.symbol.doc_text')).fontSize(50).fontColor(['#D1D1D6'])
-              Text('该状态下没有预约单').fontColor('#8E8E93')
-              Text('可以切换筛选条件，或点上面的「新增预约」代访客登记')
-                .fontSize(12).fontColor('#C7C7CC')
+              Text('没有匹配的预约单').fontColor('#8E8E93')
+              Text('换个关键字或时间区间试试').fontSize(12).fontColor('#C7C7CC')
             }
             .width('100%').padding(40)
           } else {
@@ -176,11 +214,11 @@ struct AdminAppointmentsPage {
                 Row() {
                   Text(item.visitorName || '未知访客')
                     .fontSize(16).fontWeight(FontWeight.Bold).fontColor('#18181A')
-                  Text(statusText(item.status))
+                  Text(statusText(item.status, item.visitDate))
                     .fontSize(12)
                     .padding({ left: 10, right: 10, top: 3, bottom: 3 })
                     .borderRadius(12).backgroundColor('#F1F3F5')
-                    .fontColor(statusColor(item.status))
+                    .fontColor(statusColor(item.status, item.visitDate))
                 }
                 .width('100%').justifyContent(FlexAlign.SpaceBetween)
 
@@ -237,8 +275,8 @@ struct AdminAppointmentsPage {
               .shadow({ radius: 6, color: '#0A000000', offsetX: 0, offsetY: 2 })
             }, (item: Appointment) => (item.id || 0).toString() + (item.status || ''))
 
-            if (this.list.length > this.limit) {
-              Button('加载更多（还有 ' + (this.list.length - this.limit) + ' 条）')
+            if (this.filtered().length > this.limit) {
+              Button('加载更多（还有 ' + (this.filtered().length - this.limit) + ' 条）')
                 .width('100%').height(44).fontSize(14)
                 .backgroundColor(Color.White).fontColor('#007DFF')
                 .onClick(() => this.limit += 20)

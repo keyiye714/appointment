@@ -14,6 +14,9 @@
     "pages/AdminBlacklistPage",
     "pages/AdminUserPage",
     "pages/AdminLogPage",
-    "pages/AppointmentDetailPage"
+    "pages/AdminAnnouncementPage",
+    "pages/AnnouncementDetailPage",
+    "pages/AppointmentDetailPage",
+    "pages/CredentialPage"
   ]
 }

@@ -29,6 +29,19 @@ export default class EntryAbility extends UIAbility {
       }
       hilog.info(DOMAIN, 'testTag', 'Succeeded in loading the content.');
     });
+
+    // 状态栏默认是白的，页面背景是浅灰 #F7F9FA，顶上会留一条明显的白带。
+    // 把状态栏底色改成和页面一致，顶部就铺满了（内容仍在状态栏下面，不重叠）。
+    windowStage.getMainWindow().then((win: window.Window) => {
+      win.setWindowSystemBarProperties({
+        statusBarColor: '#F7F9FA',
+        statusBarContentColor: '#18181A',
+        navigationBarColor: '#FFFFFF',
+        navigationBarContentColor: '#18181A'
+      });
+    }).catch((e: Error) => {
+      hilog.error(DOMAIN, 'testTag', 'setWindowSystemBarProperties failed: %{public}s', JSON.stringify(e));
+    });
   }
 
   onWindowStageDestroy(): void {

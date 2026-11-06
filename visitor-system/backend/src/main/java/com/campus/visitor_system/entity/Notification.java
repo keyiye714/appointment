@@ -27,9 +27,13 @@ public class Notification {
     @Column(length = 500)
     private String content;
 
-    /** 业务类型，客户端据此决定点击后跳哪里 */
+    /** 业务类型，客户端据此决定点击后跳哪里。/ REMINDER 是日程提醒，会被弹窗 */
     @Column(length = 32)
     private String type;
+
+    /** 去重键，定时提醒靠它保证同一条预约每人只提醒一次（普通消息为空） */
+    @Column(name = "ref_key", length = 64)
+    private String refKey;
 
     @Column(name = "is_read", nullable = false)
     private Boolean read = false;

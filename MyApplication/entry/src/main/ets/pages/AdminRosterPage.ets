@@ -11,6 +11,8 @@ struct AdminRosterPage {
   @State roster: RosterItem[] = [];
   /** 筛选：空串表示看全部楼栋 */
   @State filter: string = '';
+  /** 查找关键字：姓名 / 编号 / 楼栋 / 房间号，任一命中 */
+  @State keyword: string = '';
   /** 筛选下拉的选项：从名册里已有的楼栋去重，在 load 里算好 */
   @State buildingOptions: SelectOption[] = [{ value: '全部楼栋' }];
 
@@ -53,10 +55,16 @@ struct AdminRosterPage {
   }
 
   shown(): RosterItem[] {
-    if (!this.filter) {
-      return this.roster;
-    }
-    return this.roster.filter((r: RosterItem) => r.building === this.filter);
+    const k = this.keyword.trim();
+    return this.roster.filter((r: RosterItem) => {
+      const hitBuilding = !this.filter || r.building === this.filter;
+      const hitKeyword = !k ||
+        (r.name || '').includes(k) ||
+        (r.code || '').includes(k) ||
+        (r.building || '').includes(k) ||
+        (r.room || '').includes(k);
+      return hitBuilding && hitKeyword;
+    });
   }
 
   registeredCount(): number {
@@ -129,12 +137,29 @@ struct AdminRosterPage {
             }
             .width('100%').justifyContent(FlexAlign.SpaceBetween)
 
+            Row({ space: 10 }) {
+              TextInput({ placeholder: '查找姓名 / 编号 / 住址', text: this.keyword })
+                .onChange((v: string) => this.keyword = v)
+                .backgroundColor('#F7F7F7').layoutWeight(1)
+              if (this.keyword) {
+                Text('清除')
+                  .fontSize(13).fontColor('#007DFF')
+                  .onClick(() => this.keyword = '')
+              }
+            }
+            .width('100%')
+
             Select(this.buildingOptions)
               .value(this.filter || '全部楼栋')
               .width('100%')
               .onSelect((index: number, value: string) => {
                 this.filter = index === 0 ? '' : value;
               })
+
+            if (this.keyword || this.filter) {
+              Text('筛选出 ' + this.shown().length + ' 人')
+                .fontSize(12).fontColor('#8E8E93').width('100%')
+            }
           }
           .width('100%').padding(18).backgroundColor(Color.White).borderRadius(16)
           .alignItems(HorizontalAlign.Start)
@@ -159,10 +184,16 @@ struct AdminRosterPage {
               }
               .width('100%')
               Row({ space: 12 }) {
-                TextInput({ placeholder: '楼栋，例如 A栋', text: this.newBuilding })
+                TextInput({
+                  placeholder: this.newType === 'STAFF' ? '办公楼，例如 行政楼' : '宿舍楼，例如 A栋',
+                  text: this.newBuilding
+                })
                   .onChange((v: string) => this.newBuilding = v)
                   .backgroundColor('#F7F7F7').layoutWeight(1)
-                TextInput({ placeholder: '房间号', text: this.newRoom })
+                TextInput({
+                  placeholder: this.newType === 'STAFF' ? '办公室号' : '宿舍号',
+                  text: this.newRoom
+                })
                   .onChange((v: string) => this.newRoom = v)
                   .backgroundColor('#F7F7F7').layoutWeight(1)
               }
@@ -191,7 +222,7 @@ struct AdminRosterPage {
           if (this.shown().length === 0) {
             Column({ space: 12 }) {
               SymbolGlyph($r('sys.symbol.person')).fontSize(50).fontColor(['#D1D1D6'])
-              Text('名册里还没有人').fontColor('#8E8E93')
+              Text(this.keyword || this.filter ? '没有匹配的人员' : '名册里还没有人').fontColor('#8E8E93')
             }
             .width('100%').padding(40)
           } else {
@@ -232,10 +263,16 @@ struct AdminRosterPage {
                   }
                   .width('100%')
                   Row({ space: 12 }) {
-                    TextInput({ placeholder: '楼栋', text: this.editBuilding })
+                    TextInput({
+                      placeholder: this.editType === 'STAFF' ? '办公楼' : '宿舍楼',
+                      text: this.editBuilding
+                    })
                       .onChange((v: string) => this.editBuilding = v)
                       .backgroundColor('#F7F7F7').layoutWeight(1)
-                    TextInput({ placeholder: '房间号', text: this.editRoom })
+                    TextInput({
+                      placeholder: this.editType === 'STAFF' ? '办公室号' : '宿舍号',
+                      text: this.editRoom
+                    })
                       .onChange((v: string) => this.editRoom = v)
                       .backgroundColor('#F7F7F7').layoutWeight(1)
                   }

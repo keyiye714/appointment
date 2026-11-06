@@ -29,7 +29,7 @@ struct AdminSystemPage {
         Column({ space: 16 }) {
           Column({ space: 12 }) {
             Text('离校管控').fontSize(15).fontWeight(FontWeight.Bold).width('100%')
-            Text('正式环境由定时任务自动执行：每天 17:30 提醒访客离校，18:00 闭校后把仍未离校的记成超时并生成工单。答辩演示时不用等到傍晚，点下面手动触发。')
+            Text('自动定时执行已暂停（演示期不做闭校时间管控），下面两个按钮仍可手动跑一次：17:30 提醒访客离校、18:00 把仍未离校的记成超时并生成工单。')
               .fontSize(13).fontColor('#8E8E93').width('100%')
 
             Button(this.running ? '执行中...' : '立即执行 17:30 离校提醒')

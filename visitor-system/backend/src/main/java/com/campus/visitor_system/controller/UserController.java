@@ -304,6 +304,10 @@ public class UserController {
         if (!passwordMatches(oldPwd, user.getPassword())) {
             return fail(response, "原密码不正确");
         }
+        // 新密码和原密码一样等于没改，拦掉
+        if (passwordMatches(newPwd, user.getPassword())) {
+            return fail(response, "新密码不能和原密码相同");
+        }
         user.setPassword(passwordEncoder.encode(newPwd));
         userRepository.save(user);
         tokenStore.revoke(user.getUsername());

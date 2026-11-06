@@ -22,6 +22,9 @@ export class Appointment {
   rejectReason?: string;
   username: string = '';
   createdAt?: string;
+  /** 实际进校 / 离校时间，详情接口从进出记录里带出来 */
+  enterTime?: string;
+  exitTime?: string;
 
   constructor(
     visitorName: string = '',

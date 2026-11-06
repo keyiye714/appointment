@@ -3,6 +3,8 @@ import { NetworkService, Area, UserItem } from '../utils/NetworkService';
 import { Appointment } from '../models/Appointment';
 import { statusText, statusColor } from '../utils/AppointmentStatus';
 import { PageHeader } from './PageHeader';
+import { DateField } from './DateField';
+import { StatusTracker } from './StatusTracker';
 
 /**
  * 详情里的一行。做成 @Component + @Prop 而不是 @Builder——
@@ -59,6 +61,9 @@ struct AppointmentDetailPage {
   @State status: string = '';
   @State rejectReason: string = '';
   @State createdAt: string = '';
+  /** 实际进出时间，门卫核销后才会有值 */
+  @State enterTime: string = '';
+  @State exitTime: string = '';
 
   // ---------- 编辑用的下拉数据 ----------
   @State areas: Area[] = [];
@@ -165,6 +170,8 @@ struct AppointmentDetailPage {
     this.status = a.status || '';
     this.rejectReason = a.rejectReason || '';
     this.createdAt = a.createdAt ? a.createdAt.replace('T', ' ').substring(0, 16) : '';
+    this.enterTime = a.enterTime ? a.enterTime.replace('T', ' ') : '';
+    this.exitTime = a.exitTime ? a.exitTime.replace('T', ' ') : '';
 
     // 下拉框定位到当前值
     const areaIdx = this.areas.findIndex((x: Area) => x.id === this.areaId);
@@ -262,6 +269,36 @@ struct AppointmentDetailPage {
       if (this.rejectReason) {
         Text('拒绝理由：' + this.rejectReason).fontSize(13).fontColor('#D32F2F').width('100%')
       }
+
+      // 行程走到哪一步，门卫和受访人一眼能看懂
+      StatusTracker({ status: this.status })
+    }
+    .width('100%').padding(18).backgroundColor(Color.White).borderRadius(20)
+    .alignItems(HorizontalAlign.Start)
+
+    // ---------- 进出记录 ----------
+    Column({ space: 10 }) {
+      Text('进出记录').fontSize(15).fontWeight(FontWeight.Bold).width('100%')
+      Row() {
+        Text('进校时间').fontSize(14).fontColor('#8E8E93')
+        Blank()
+        Text(this.enterTime || '未进校')
+          .fontSize(16).fontWeight(FontWeight.Bold)
+          .fontColor(this.enterTime ? '#007DFF' : '#C7C7CC')
+      }
+      .width('100%')
+
+      Row() {
+        Text('离校时间').fontSize(14).fontColor('#8E8E93')
+        Blank()
+        Text(this.exitTime || '未离校')
+          .fontSize(16).fontWeight(FontWeight.Bold)
+          .fontColor(this.exitTime ? '#00B578' : '#C7C7CC')
+      }
+      .width('100%')
+
+      Text(this.exitTime ? '本次访问已完成' : (this.enterTime ? '访客仍在校内' : '尚未核销进校'))
+        .fontSize(12).fontColor('#8E8E93').width('100%')
     }
     .width('100%').padding(18).backgroundColor(Color.White).borderRadius(20)
     .alignItems(HorizontalAlign.Start)
@@ -382,9 +419,7 @@ struct AppointmentDetailPage {
           .width('100%')
       }
 
-      TextInput({ placeholder: '来访日期 YYYY-MM-DD', text: this.visitDate })
-        .onChange((v: string) => this.visitDate = v)
-        .backgroundColor('#F7F7F7')
+      DateField({ value: this.visitDate, noPast: true, onPicked: (v: string) => this.visitDate = v })
       Row({ space: 10 }) {
         TextInput({ placeholder: '开始 HH:mm', text: this.visitTimeStart })
           .onChange((v: string) => this.visitTimeStart = v)
@@ -403,7 +438,7 @@ struct AppointmentDetailPage {
           .onSelect((index: number) => this.statusIndex = index)
           .width('100%')
       }
-      Text('结束时间不能晚于 17:30；受访人的姓名、电话、住处以账号为准')
+      Text('受访人的姓名、电话、住处以账号为准')
         .fontSize(12).fontColor('#8E8E93').width('100%')
     }
     .width('100%').padding(18).backgroundColor(Color.White).borderRadius(20)

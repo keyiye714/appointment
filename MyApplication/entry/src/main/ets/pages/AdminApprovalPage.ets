@@ -28,8 +28,19 @@ struct AdminApprovalPage {
   @State profile: VisitorProfile | null = null;
   @State profileLoading: boolean = false;
 
+  /** 实时刷新定时器，-1 表示没开 */
+  private pollTimer: number = -1;
+
   async aboutToAppear() {
     await this.load();
+    this.pollTimer = setInterval(() => { this.load(); }, 10000);
+  }
+
+  aboutToDisappear() {
+    if (this.pollTimer !== -1) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = -1;
+    }
   }
 
   onPageShow() {
@@ -284,8 +295,8 @@ struct AdminApprovalPage {
                   }
                   .layoutWeight(1).alignItems(HorizontalAlign.Start)
 
-                  Text(statusText(item.status))
-                    .fontSize(12).fontColor(statusColor(item.status))
+                  Text(statusText(item.status, item.visitDate))
+                    .fontSize(12).fontColor(statusColor(item.status, item.visitDate))
                   Text('详情 ›').fontSize(12).fontColor('#007DFF')
                     .onClick(() => this.openDetail(item.id || 0))
                 }

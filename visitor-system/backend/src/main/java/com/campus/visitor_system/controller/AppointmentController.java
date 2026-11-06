@@ -4,6 +4,7 @@ import com.campus.visitor_system.config.RequireRole;
 import com.campus.visitor_system.entity.*;
 import com.campus.visitor_system.repository.*;
 import com.campus.visitor_system.util.AdminNotifier;
+import com.campus.visitor_system.util.NotificationHub;
 import com.campus.visitor_system.util.OpLogger;
 import com.campus.visitor_system.util.QrCodeUtil;
 import com.campus.visitor_system.util.TotpUtil;
@@ -16,7 +17,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -24,9 +24,6 @@ import java.util.stream.Collectors;
 @RequestMapping("/api/appointments")
 @CrossOrigin(origins = "*")
 public class AppointmentController {
-
-    /** 闭校 18:00，来访时段最晚只能排到 17:30，留出走到门口的时间 */
-    private static final LocalTime LATEST_VISIT_END = LocalTime.of(17, 30);
 
     private static final String PENDING_HOST = "PENDING_HOST";
     private static final String PENDING_ADMIN = "PENDING_ADMIN";
@@ -45,6 +42,7 @@ public class AppointmentController {
     @Autowired private BlacklistRepository blacklistRepository;
     @Autowired private ExceptionTicketRepository exceptionTicketRepository;
     @Autowired private NotificationRepository notificationRepository;
+    @Autowired private NotificationHub notificationHub;
     @Autowired private AccessRecordRepository accessRecordRepository;
     @Autowired private AdminNotifier adminNotifier;
     @Autowired private OpLogger opLogger;
@@ -80,12 +78,11 @@ public class AppointmentController {
             return ResponseEntity.badRequest().body("Error: 该手机号已被列入黑名单，无法预约");
         }
 
-        // 2. 时段不能晚于 17:30
-        if (appointment.getVisitTimeEnd() == null
-                || appointment.getVisitTimeEnd().isAfter(LATEST_VISIT_END)) {
-            return ResponseEntity.badRequest().body("Error: 来访结束时间不能晚于 17:30");
+        // 2. 日期不能是过去的日子，时段也要填对（结束不早于开始）。闭校时间先不卡
+        if (appointment.getVisitDate() == null || appointment.getVisitDate().isBefore(LocalDate.now())) {
+            return ResponseEntity.badRequest().body("Error: 预约日期不能早于今天");
         }
-        if (appointment.getVisitTimeStart() == null
+        if (appointment.getVisitTimeStart() == null || appointment.getVisitTimeEnd() == null
                 || appointment.getVisitTimeStart().isAfter(appointment.getVisitTimeEnd())) {
             return ResponseEntity.badRequest().body("Error: 来访时段不合法");
         }
@@ -108,15 +105,7 @@ public class AppointmentController {
             return ResponseEntity.badRequest().body("Error: 访问区域不可用");
         }
 
-        // 5. 提前预约范围：2 小时 ~ 7 天
-        LocalDateTime visitStart = LocalDateTime.of(appointment.getVisitDate(), appointment.getVisitTimeStart());
-        LocalDateTime now = LocalDateTime.now();
-        if (visitStart.isBefore(now.plusHours(2))) {
-            return ResponseEntity.badRequest().body("Error: 请至少提前 2 小时预约");
-        }
-        if (visitStart.isAfter(now.plusDays(7))) {
-            return ResponseEntity.badRequest().body("Error: 最多只能提前 7 天预约");
-        }
+        // 5. 提前预约窗口（2 小时 ~ 7 天）先不限制，演示时随时可约
 
         // 6. 同一访客同一天最多一条有效预约（已拒绝/取消/作废/未到访的不算）
         for (Appointment old : repository.findByUsernameAndVisitDate(me.getUsername(), appointment.getVisitDate())) {
@@ -169,14 +158,55 @@ public class AppointmentController {
     @RequireRole("VISITOR")
     public List<Appointment> history(HttpServletRequest request) {
         List<Appointment> list = repository.findByUsername(currentUser(request).getUsername());
+        // 访客自己删掉的不再显示
+        list.removeIf(a -> Boolean.TRUE.equals(a.getHidden()));
+        // 从新到旧：按来访日期倒序，同一天按提交顺序倒序
+        Comparator<Appointment> byDate = Comparator.comparing(
+                Appointment::getVisitDate, Comparator.nullsLast(Comparator.reverseOrder()));
+        list.sort(byDate.thenComparing(Comparator.comparing(Appointment::getId).reversed()));
         fillAreaNames(list);
+        // 列表里也要能直接看到几点进、几点出，不用点进详情
+        list.forEach(a -> accessRecordRepository.findByAppointmentId(a.getId()).ifPresent(r -> {
+            a.setEnterTime(r.getEnterTime());
+            a.setExitTime(r.getExitTime());
+        }));
         return list;
     }
 
     /**
-     * 访客取当前的动态短码。短码每 60 秒变一次，
+     * 访客删掉自己列表里的一条记录。只做标记（hidden=true），不物理删：
+     * 进出记录和异常工单还按 appointment_id 关联着这条预约，删了就对不上人了。
+     * 还没走完的预约不给删，先取消。
+     */
+    @DeleteMapping("/{id}")
+    @RequireRole("VISITOR")
+    public Map<String, Object> remove(@PathVariable Long id, HttpServletRequest request) {
+        Map<String, Object> response = new HashMap<>();
+        Appointment app = repository.findById(id).orElse(null);
+        if (app == null || !Objects.equals(app.getUsername(), currentUser(request).getUsername())) {
+            return fail(response, "预约不存在");
+        }
+        if (PENDING_HOST.equals(app.getStatus()) || PENDING_ADMIN.equals(app.getStatus())
+                || APPROVED.equals(app.getStatus()) || "INSIDE".equals(app.getStatus())) {
+            return fail(response, "预约还在进行中，请先取消");
+        }
+        app.setHidden(true);
+        repository.save(app);
+        return ok(response, "已删除");
+    }
+
+    /**
+     * 访客取当前的动态短码。短码每 5 分钟变一次，
      * 截图转发出去很快就失效，这是防冒充的关键。
      */
+    /**
+     * 未核销的预约都能出示通行码：已通过、已进校，以及时段过了还没进校的（当天晚到）。
+     * 只有已经核销结束（离校 / 取消 / 作废 / 被拒）才不再发码。
+     */
+    private boolean canShowCredential(String status) {
+        return APPROVED.equals(status) || INSIDE.equals(status) || NO_SHOW.equals(status);
+    }
+
     @GetMapping("/credential/{id}")
     @RequireRole({"VISITOR", "ADMIN"})
     public Map<String, Object> credential(@PathVariable Long id, HttpServletRequest request) {
@@ -186,7 +216,7 @@ public class AppointmentController {
         if (app == null || !canSeeCredential(app, request)) {
             return fail(response, "预约不存在");
         }
-        if (!APPROVED.equals(app.getStatus()) && !INSIDE.equals(app.getStatus())) {
+        if (!canShowCredential(app.getStatus())) {
             return fail(response, "预约尚未通过审批");
         }
         // 凭证只在来访当天有效，提前几天取到码也进不去
@@ -208,7 +238,7 @@ public class AppointmentController {
     /**
      * 同一串动态码的二维码版本，门卫扫这个就不用手输了。
      * 内容就是那 6 位数字，扫出来直接喂给 /api/gate/verify，不为扫码单开一套校验逻辑。
-     * 码 60 秒一变，所以这张图也得跟着重新取，不能缓存。
+     * 码 5 分钟一变，所以这张图也得跟着重新取，不能缓存。
      */
     @GetMapping("/credential/{id}/qrcode")
     @RequireRole({"VISITOR", "ADMIN"})
@@ -217,7 +247,7 @@ public class AppointmentController {
         if (app == null || !canSeeCredential(app, request)) {
             return ResponseEntity.notFound().build();
         }
-        if (!APPROVED.equals(app.getStatus()) && !INSIDE.equals(app.getStatus())) {
+        if (!canShowCredential(app.getStatus())) {
             return ResponseEntity.status(403).build();
         }
         if (!LocalDate.now().equals(app.getVisitDate())) {
@@ -366,8 +396,10 @@ public class AppointmentController {
         // 密钥是访客凭证的根，不该随列表外泄
         list.forEach(a -> a.setSecret(null));
         fillAreaNames(list);
-        list.sort((x, y) -> Long.compare(
-                y.getId() == null ? 0 : y.getId(), x.getId() == null ? 0 : x.getId()));
+        // 从新到旧：来访日期倒序，同一天按提交顺序倒序
+        Comparator<Appointment> byDate = Comparator.comparing(
+                Appointment::getVisitDate, Comparator.nullsLast(Comparator.reverseOrder()));
+        list.sort(byDate.thenComparing(Comparator.comparing(Appointment::getId).reversed()));
         return list;
     }
 
@@ -508,6 +540,11 @@ public class AppointmentController {
                     .substring(app.getVisitorIdCard().length() - 4));
         }
         fillAreaName(app);
+        // 实际进出时间在 access_records 表里，详情页要明确显示几点进、几点出
+        accessRecordRepository.findByAppointmentId(app.getId()).ifPresent(r -> {
+            app.setEnterTime(r.getEnterTime());
+            app.setExitTime(r.getExitTime());
+        });
         return ResponseEntity.ok(app);
     }
 
@@ -637,12 +674,12 @@ public class AppointmentController {
         if (area == null || !Boolean.TRUE.equals(area.getEnabled())) {
             return "访问区域不可用";
         }
+        if (body.getVisitDate() == null || body.getVisitDate().isBefore(LocalDate.now())) {
+            return "预约日期不能早于今天";
+        }
         if (body.getVisitTimeStart() == null || body.getVisitTimeEnd() == null
                 || body.getVisitTimeStart().isAfter(body.getVisitTimeEnd())) {
             return "来访时段不合法";
-        }
-        if (body.getVisitTimeEnd().isAfter(LATEST_VISIT_END)) {
-            return "来访结束时间不能晚于 17:30";
         }
         return null;
     }
@@ -721,6 +758,8 @@ public class AppointmentController {
         n.setContent(content);
         n.setType(type);
         notificationRepository.save(n);
+        // 收件人如果正挂着长轮询，立刻放行，客户端马上就能看到
+        notificationHub.wake(receiver);
     }
 
     private Map<String, Object> ok(Map<String, Object> response, String message) {
