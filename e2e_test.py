@@ -5,6 +5,10 @@ import urllib.request
 import urllib.error
 
 B = "http://localhost:8080"
+import datetime
+D1 = (datetime.date.today() + datetime.timedelta(days=1)).isoformat()
+D2 = (datetime.date.today() + datetime.timedelta(days=2)).isoformat()
+D3 = (datetime.date.today() + datetime.timedelta(days=3)).isoformat()
 
 
 def call(method, path, data=None, token=None):
@@ -45,7 +49,7 @@ print(f"选中受访人: {host['name']} ({host['building']} {host['room']}) 账�
 st, app = call("POST", "/api/appointments/apply", {
     "hostUsername": host["username"],
     "areaId": 1,
-    "visitDate": "2026-10-24",
+    "visitDate": D1,
     "visitTimeStart": "14:00",
     "visitTimeEnd": "16:00",
     "visitReason": "毕业设计演示",
@@ -57,15 +61,15 @@ assert app["status"] == "PENDING_HOST"
 
 step("1b. 校验是否拦得住")
 for name, payload in [
-    ("结束时间晚于 17:30", {"hostUsername": host["username"], "areaId": 1, "visitDate": "2026-10-24",
+    ("结束时间晚于 17:30", {"hostUsername": host["username"], "areaId": 1, "visitDate": D1,
                         "visitTimeStart": "17:00", "visitTimeEnd": "18:30", "visitReason": "测试"}),
-    ("受访人不存在", {"hostUsername": "9999999", "areaId": 1, "visitDate": "2026-10-24",
+    ("受访人不存在", {"hostUsername": "9999999", "areaId": 1, "visitDate": D1,
                   "visitTimeStart": "14:00", "visitTimeEnd": "16:00", "visitReason": "测试"}),
-    ("区域不可用", {"hostUsername": host["username"], "areaId": 999, "visitDate": "2026-10-24",
+    ("区域不可用", {"hostUsername": host["username"], "areaId": 999, "visitDate": D1,
                 "visitTimeStart": "14:00", "visitTimeEnd": "16:00", "visitReason": "测试"}),
-    ("只提前 1 小时", {"hostUsername": host["username"], "areaId": 1, "visitDate": "2026-10-24",
+    ("只提前 1 小时", {"hostUsername": host["username"], "areaId": 1, "visitDate": D1,
                   "visitTimeStart": "11:30", "visitTimeEnd": "12:30", "visitReason": "测试"}),
-    ("同一天时段重叠", {"hostUsername": host["username"], "areaId": 1, "visitDate": "2026-10-24",
+    ("同一天时段重叠", {"hostUsername": host["username"], "areaId": 1, "visitDate": D1,
                   "visitTimeStart": "15:00", "visitTimeEnd": "16:30", "visitReason": "测试"}),
 ]:
     st, r = call("POST", "/api/appointments/apply", payload, token=vt)
@@ -99,6 +103,13 @@ assert any(p["id"] == app_id for p in pend), "管理员没收到这条预约！"
 st, r = call("POST", f"/api/appointments/admin/approve/{app_id}", token=at)
 print(f"  [{st}] {r}")
 assert r.get("status") == "success"
+
+# 凭证只在来访当天有效——模拟「到访日当天到了」：把这条预约切到今天（仅测试辅助）
+import subprocess
+subprocess.run(["D:/mysql/bin/mysql.exe", "-uroot", "-p123456", "-D", "campus_visitor", "-e",
+    f"UPDATE appointments SET visit_date=CURDATE(), visit_time_start=SEC_TO_TIME(TIME_TO_SEC(NOW())-60), visit_time_end=SEC_TO_TIME(TIME_TO_SEC(NOW())+5400) WHERE id={app_id};"],
+    capture_output=True)
+print("  (测试辅助)预约已切到今天，验证凭证/核销")
 
 step("3b. 访客取动态通行码")
 st, cred = call("GET", f"/api/appointments/credential/{app_id}", token=vt)
@@ -181,7 +192,7 @@ print(f"  手动跑 18:00 超时判定: [{st}] {r}")
 
 step("8. 受访人拒绝 -> 自动开工单")
 st, app2 = call("POST", "/api/appointments/apply", {
-    "hostUsername": host["username"], "areaId": 2, "visitDate": "2026-10-25",
+    "hostUsername": host["username"], "areaId": 2, "visitDate": D2,
     "visitTimeStart": "10:00", "visitTimeEnd": "11:00", "visitReason": "推销",
 }, token=vt)
 print(f"  新预约 #{app2['id']} 状态={app2['status']}")
@@ -200,7 +211,7 @@ for n in notes[:5]:
 
 step("10. 黑名单")
 st, r = call("POST", "/api/appointments/apply", {
-    "hostUsername": host["username"], "areaId": 1, "visitDate": "2026-10-26",
+    "hostUsername": host["username"], "areaId": 1, "visitDate": D3,
     "visitTimeStart": "10:00", "visitTimeEnd": "11:00",
     "visitReason": "测试黑名单", "visitorPhone": "13700000001",
 }, token=vt)

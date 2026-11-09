@@ -1,5 +1,6 @@
 import { router } from '@kit.ArkUI';
 import { LoginService, LoginResult } from '../utils/LoginService';
+import { AccountStore, SavedAccount } from '../utils/AccountStore';
 
 @Entry
 @Component
@@ -10,6 +11,61 @@ struct LoginPage {
   @State password: string = '';
   // 定义登录中状态，用于控制按钮点击禁用状态
   @State isLoggingIn: boolean = false;
+
+  /** 登录主流程：校验必填 → 调登录接口 → 存全局状态 → 进主页面 */
+  async doLogin() {
+    if (this.isLoggingIn) {
+      return;
+    }
+    // 登录前校验账号密码是否为空
+    if (!this.account || !this.password) {
+      this.getUIContext().showAlertDialog({ message: "请输入账号和密码" });
+      return;
+    }
+
+    // 设置登录中状态并调用登录服务
+    this.isLoggingIn = true;
+    try {
+      let res: LoginResult = await LoginService.login(this.account, this.password);
+
+      // 检查后端返回的登录结果
+      if (res && res.status === "success") {
+        // 将用户信息保存到全局存储 AppStorage
+        AppStorage.setOrCreate('dormBuilding', res.building || "");
+        AppStorage.setOrCreate('dormRoom', res.roomNumber || "");
+        AppStorage.setOrCreate('currentVisitorName', res.username || this.account);
+        AppStorage.setOrCreate('realName', res.realName || this.account);
+        // 登录成功后端签发的 token，后续所有请求靠它鉴权
+        AppStorage.setOrCreate('token', res.token || "");
+
+        // 将用户角色存入全局存储，供后续页面进行权限判断
+        AppStorage.setOrCreate('userRole', res.role || "");
+
+        // 记进本机登录历史，供「切换账号」页展示与一键切回
+        const ctx = this.getUIContext().getHostContext();
+        if (ctx) {
+          await AccountStore.save(ctx, {
+            username: res.username || this.account,
+            password: this.password,
+            realName: res.realName || this.account,
+            role: res.role || ""
+          } as SavedAccount);
+        }
+
+        // 四种角色共用同一个带底部导航栏的外壳，首页内容按角色渲染
+        router.replaceUrl({ url: 'pages/MainPage' });
+      } else {
+        // 登录失败提示
+        this.getUIContext().showAlertDialog({ message: res?.message || "登录失败" });
+      }
+    } catch (error) {
+      // 捕获网络异常
+      this.getUIContext().showAlertDialog({ message: "网络连接失败" });
+    } finally {
+      // 重置登录状态
+      this.isLoggingIn = false;
+    }
+  }
 
   build() {
     Column() {
@@ -77,44 +133,8 @@ struct LoginPage {
           .backgroundColor('#007DFF')
           .borderRadius(24)
           .enabled(!this.isLoggingIn)
-          .onClick(async () => {
-            // 登录前校验账号密码是否为空
-            if (!this.account || !this.password) {
-              this.getUIContext().showAlertDialog({ message: "请输入账号和密码" });
-              return;
-            }
-
-            // 设置登录中状态并调用登录服务
-            this.isLoggingIn = true;
-            try {
-              let res: LoginResult = await LoginService.login(this.account, this.password);
-
-              // 检查后端返回的登录结果
-              if (res && res.status === "success") {
-                // 将用户信息保存到全局存储 AppStorage
-                AppStorage.setOrCreate('dormBuilding', res.building || "");
-                AppStorage.setOrCreate('dormRoom', res.roomNumber || "");
-                AppStorage.setOrCreate('currentVisitorName', res.username || this.account);
-                AppStorage.setOrCreate('realName', res.realName || this.account);
-                // 登录成功后端签发的 token，后续所有请求靠它鉴权
-                AppStorage.setOrCreate('token', res.token || "");
-
-                // 将用户角色存入全局存储，供后续页面进行权限判断
-                AppStorage.setOrCreate('userRole', res.role || "");
-
-                // 四种角色共用同一个带底部导航栏的外壳，首页内容按角色渲染
-                router.replaceUrl({ url: 'pages/MainPage' });
-              } else {
-                // 登录失败提示
-                this.getUIContext().showAlertDialog({ message: res?.message || "登录失败" });
-              }
-            } catch (error) {
-              // 捕获网络异常
-              this.getUIContext().showAlertDialog({ message: "网络连接失败" });
-            } finally {
-              // 重置登录状态
-              this.isLoggingIn = false;
-            }
+          .onClick(() => {
+            this.doLogin();
           })
       }
       .width('92%')

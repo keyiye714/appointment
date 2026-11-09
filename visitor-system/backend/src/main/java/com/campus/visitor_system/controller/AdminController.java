@@ -2,12 +2,14 @@ package com.campus.visitor_system.controller;
 
 import com.campus.visitor_system.config.RequireRole;
 import com.campus.visitor_system.entity.Appointment;
+import com.campus.visitor_system.entity.BookingRule;
 import com.campus.visitor_system.entity.Blacklist;
 import com.campus.visitor_system.entity.ExceptionTicket;
 import com.campus.visitor_system.entity.Notification;
 import com.campus.visitor_system.entity.User;
 import com.campus.visitor_system.repository.AppointmentRepository;
 import com.campus.visitor_system.repository.BlacklistRepository;
+import com.campus.visitor_system.repository.BookingRuleRepository;
 import com.campus.visitor_system.repository.ExceptionTicketRepository;
 import com.campus.visitor_system.repository.NotificationRepository;
 import com.campus.visitor_system.schedule.ScheduleTasks;
@@ -30,6 +32,7 @@ public class AdminController {
     @Autowired private ExceptionTicketRepository exceptionTicketRepository;
     @Autowired private AppointmentRepository appointmentRepository;
     @Autowired private BlacklistRepository blacklistRepository;
+    @Autowired private BookingRuleRepository bookingRuleRepository;
     @Autowired private NotificationRepository notificationRepository;
     @Autowired private NotificationHub notificationHub;
     @Autowired private ScheduleTasks scheduleTasks;
@@ -125,6 +128,51 @@ public class AdminController {
         n.setType("EXCEPTION");
         notificationRepository.save(n);
         notificationHub.wake(receiver);
+    }
+
+    // ==================== 预约时间设置 ====================
+
+    /**
+     * 读取预约时间设置。规则只有一个全局配置行，没有就返回空配置。
+     */
+    @GetMapping("/booking-rules")
+    @RequireRole("ADMIN")
+    public Map<String, Object> getBookingRules() {
+        Map<String, Object> response = new HashMap<>();
+        BookingRule rule = bookingRuleRepository.findFirstByOrderByIdAsc().orElseGet(BookingRule::new);
+        response.put("closedWeekdays", rule.getClosedWeekdays() == null ? "" : rule.getClosedWeekdays());
+        response.put("closedDates", rule.getClosedDates() == null ? "" : rule.getClosedDates());
+        response.put("updatedBy", rule.getUpdatedBy());
+        response.put("updatedAt", rule.getUpdatedAt());
+        response.put("status", "success");
+        return response;
+    }
+
+    /**
+     * 保存预约时间设置：closedWeekdays=禁约的星期（1~7 逗号分隔，1=周一），
+     * closedDates=禁约的具体日期（yyyy-MM-dd 逗号分隔）。访客提交预约时按这份配置拦截。
+     */
+    @PostMapping("/booking-rules")
+    @RequireRole("ADMIN")
+    public Map<String, Object> saveBookingRules(@RequestBody Map<String, String> body, HttpServletRequest request) {
+        Map<String, Object> response = new HashMap<>();
+        String weekdays = body.getOrDefault("closedWeekdays", "").trim();
+        String dates = body.getOrDefault("closedDates", "").trim();
+        if (!weekdays.matches("[1-7](,[1-7])*") && !weekdays.isEmpty()) {
+            response.put("status", "fail");
+            response.put("message", "禁约星期格式不正确，应为 1~7 的逗号分隔数字");
+            return response;
+        }
+        BookingRule rule = bookingRuleRepository.findFirstByOrderByIdAsc().orElseGet(BookingRule::new);
+        rule.setClosedWeekdays(weekdays);
+        rule.setClosedDates(dates);
+        rule.setUpdatedBy(me(request).getUsername());
+        rule.setUpdatedAt(java.time.LocalDateTime.now());
+        bookingRuleRepository.save(rule);
+        opLogger.log("UPDATE_BOOKING_RULES", null, me(request).getUsername(), "禁约星期=" + weekdays + "；禁约日期=" + dates);
+        response.put("status", "success");
+        response.put("message", "预约时间设置已保存");
+        return response;
     }
 
     /**

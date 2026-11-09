@@ -693,6 +693,12 @@ struct MainPage {
             .onClick(() => this.changingPwd = true)
         }
 
+        // 演示切换角色：微信式切换账号页，点谁切谁，不用退出重登
+        Button('切换账号')
+          .width('100%').height(48).fontSize(15)
+          .backgroundColor(Color.White).fontColor('#007DFF').borderRadius(24)
+          .onClick(() => router.pushUrl({ url: 'pages/SwitchAccountPage' }))
+
         Button('退出登录')
           .width('100%').height(50).backgroundColor(Color.White).fontColor('#FF3B30')
           .borderRadius(24)

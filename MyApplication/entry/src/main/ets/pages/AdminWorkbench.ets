@@ -66,6 +66,9 @@ export struct AdminWorkbench {
           EntryRow({ label: '公告管理', desc: '发布闭校、暂停来访等通知，访客首页可见',
             badge: -1, url: 'pages/AdminAnnouncementPage' })
           Divider().color('#F1F3F5')
+          EntryRow({ label: '预约设置', desc: '设置每周几/哪几天暂停预约，访客提交时自动拦截',
+            badge: -1, url: 'pages/AdminBookingRulePage' })
+          Divider().color('#F1F3F5')
           EntryRow({ label: '名册维护', desc: '访客能约到谁，由这份名单决定',
             badge: this.rosterCount, url: 'pages/AdminRosterPage' })
           Divider().color('#F1F3F5')

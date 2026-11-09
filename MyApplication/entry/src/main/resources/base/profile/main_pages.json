@@ -1,6 +1,7 @@
 {
   "src": [
     "pages/LoginPage",
+    "pages/SwitchAccountPage",
     "pages/MainPage",
     "pages/RegisterPage",
     "pages/LogPage",
@@ -15,6 +16,7 @@
     "pages/AdminUserPage",
     "pages/AdminLogPage",
     "pages/AdminAnnouncementPage",
+    "pages/AdminBookingRulePage",
     "pages/AnnouncementDetailPage",
     "pages/AppointmentDetailPage",
     "pages/CredentialPage"

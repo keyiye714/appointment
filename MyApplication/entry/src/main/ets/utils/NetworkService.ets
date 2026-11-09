@@ -3,6 +3,14 @@ import util from '@ohos.util';
 import { Appointment } from '../models/Appointment';
 
 /** 统一返回结构。原来失败只返回 null，页面拿不到后端给的具体原因 */
+export interface BookingRules {
+  closedWeekdays: string;
+  closedDates: string;
+  updatedBy?: string;
+  updatedAt?: string;
+  status?: string;
+}
+
 export interface ApiResult<T> {
   ok: boolean;
   message: string;
@@ -544,6 +552,17 @@ export class NetworkService {
 
   static getAdminStats(): Promise<ApiResult<AdminStats>> {
     return NetworkService.get<AdminStats>('/api/admin/stats');
+  }
+
+  // ==================== 管理员：预约时间设置 ====================
+
+  static getBookingRules(): Promise<ApiResult<BookingRules>> {
+    return NetworkService.get<BookingRules>('/api/admin/booking-rules');
+  }
+
+  static saveBookingRules(weekdays: string, dates: string): Promise<ApiResult<Record<string, string>>> {
+    const body: Record<string, string> = { 'closedWeekdays': weekdays, 'closedDates': dates };
+    return NetworkService.post<Record<string, string>>('/api/admin/booking-rules', body);
   }
 
   // ==================== 管理员：黑名单 ====================

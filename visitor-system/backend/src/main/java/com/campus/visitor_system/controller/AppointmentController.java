@@ -40,6 +40,7 @@ public class AppointmentController {
     @Autowired private UserRepository userRepository;
     @Autowired private AreaRepository areaRepository;
     @Autowired private BlacklistRepository blacklistRepository;
+    @Autowired private BookingRuleRepository bookingRuleRepository;
     @Autowired private ExceptionTicketRepository exceptionTicketRepository;
     @Autowired private NotificationRepository notificationRepository;
     @Autowired private NotificationHub notificationHub;
@@ -78,14 +79,30 @@ public class AppointmentController {
             return ResponseEntity.badRequest().body("Error: 该手机号已被列入黑名单，无法预约");
         }
 
+        // 1b. 管理员设置的预约时间限制：某些星期/具体日期暂停预约（如周六闭校、考试周）
+        if (appointment.getVisitDate() != null) {
+            BookingRule rule = bookingRuleRepository.findFirstByOrderByIdAsc().orElse(null);
+            if (rule != null) {
+                String wd = String.valueOf(appointment.getVisitDate().getDayOfWeek().getValue());
+                if (inCsv(rule.getClosedWeekdays(), wd)) {
+                    return ResponseEntity.badRequest().body("Error: 该日期（周"
+                            + wd + "）已由管理员设置为暂停预约，请选择其他日期");
+                }
+                if (inCsv(rule.getClosedDates(), appointment.getVisitDate().toString())) {
+                    return ResponseEntity.badRequest().body("Error: 该日期已由管理员设置为暂停预约，请选择其他日期");
+                }
+            }
+        }
+
         // 2. 日期不能是过去的日子，时段也要填对（结束不早于开始）。闭校时间先不卡
-        if (appointment.getVisitDate() == null || appointment.getVisitDate().isBefore(LocalDate.now())) {
-            return ResponseEntity.badRequest().body("Error: 预约日期不能早于今天");
-        }
-        if (appointment.getVisitTimeStart() == null || appointment.getVisitTimeEnd() == null
-                || appointment.getVisitTimeStart().isAfter(appointment.getVisitTimeEnd())) {
-            return ResponseEntity.badRequest().body("Error: 来访时段不合法");
-        }
+        // 【演示放开】预约时间限制已按需求注释掉，恢复时取消下面两段注释即可
+        // if (appointment.getVisitDate() == null || appointment.getVisitDate().isBefore(LocalDate.now())) {
+        //     return ResponseEntity.badRequest().body("Error: 预约日期不能早于今天");
+        // }
+        // if (appointment.getVisitTimeStart() == null || appointment.getVisitTimeEnd() == null
+        //         || appointment.getVisitTimeStart().isAfter(appointment.getVisitTimeEnd())) {
+        //     return ResponseEntity.badRequest().body("Error: 来访时段不合法");
+        // }
 
         // 3. 受访人必须是名册里注册过的受访人
         User host = userRepository.findByUsername(appointment.getHostUsername()).orElse(null);
@@ -108,14 +125,15 @@ public class AppointmentController {
         // 5. 提前预约窗口（2 小时 ~ 7 天）先不限制，演示时随时可约
 
         // 6. 同一访客同一天最多一条有效预约（已拒绝/取消/作废/未到访的不算）
-        for (Appointment old : repository.findByUsernameAndVisitDate(me.getUsername(), appointment.getVisitDate())) {
-            if (REJECTED_HOST.equals(old.getStatus()) || REJECTED_ADMIN.equals(old.getStatus())
-                    || CANCELLED.equals(old.getStatus()) || EXPIRED.equals(old.getStatus())
-                    || NO_SHOW.equals(old.getStatus())) {
-                continue;
-            }
-            return ResponseEntity.badRequest().body("Error: 同一天只能有一条有效预约，请先取消原预约");
-        }
+        // 【演示放开】同一天一条的限制一并注释，方便演示时连续建多条预约
+        // for (Appointment old : repository.findByUsernameAndVisitDate(me.getUsername(), appointment.getVisitDate())) {
+        //     if (REJECTED_HOST.equals(old.getStatus()) || REJECTED_ADMIN.equals(old.getStatus())
+        //             || CANCELLED.equals(old.getStatus()) || EXPIRED.equals(old.getStatus())
+        //             || NO_SHOW.equals(old.getStatus())) {
+        //         continue;
+        //     }
+        //     return ResponseEntity.badRequest().body("Error: 同一天只能有一条有效预约，请先取消原预约");
+        // }
 
         // 访客身份一律以登录态为准，不信任请求体
         appointment.setId(null);
@@ -674,13 +692,14 @@ public class AppointmentController {
         if (area == null || !Boolean.TRUE.equals(area.getEnabled())) {
             return "访问区域不可用";
         }
-        if (body.getVisitDate() == null || body.getVisitDate().isBefore(LocalDate.now())) {
-            return "预约日期不能早于今天";
-        }
-        if (body.getVisitTimeStart() == null || body.getVisitTimeEnd() == null
-                || body.getVisitTimeStart().isAfter(body.getVisitTimeEnd())) {
-            return "来访时段不合法";
-        }
+        // 【演示放开】预约时间限制已注释，恢复时取消注释即可
+        // if (body.getVisitDate() == null || body.getVisitDate().isBefore(LocalDate.now())) {
+        //     return "预约日期不能早于今天";
+        // }
+        // if (body.getVisitTimeStart() == null || body.getVisitTimeEnd() == null
+        //         || body.getVisitTimeStart().isAfter(body.getVisitTimeEnd())) {
+        //     return "来访时段不合法";
+        // }
         return null;
     }
 
@@ -772,5 +791,18 @@ public class AppointmentController {
         response.put("status", "fail");
         response.put("message", message);
         return response;
+    }
+
+    /** 判断逗号分隔串里是否包含该项 */
+    private boolean inCsv(String csv, String item) {
+        if (csv == null || csv.isEmpty() || item == null) {
+            return false;
+        }
+        for (String part : csv.split(",")) {
+            if (part.trim().equals(item)) {
+                return true;
+            }
+        }
+        return false;
     }
 }
