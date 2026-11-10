@@ -76,7 +76,12 @@ public class AppointmentController {
         }
         if (appointment.getVisitorPhone() != null
                 && blacklistRepository.findByPhone(appointment.getVisitorPhone()).isPresent()) {
-            return ResponseEntity.badRequest().body("Error: 该手机号已被列入黑名单，无法预约");
+            // 提示带上原因，访客知道去哪解决问题，而不是只看到一句「被拒了」
+            String reason = blacklistRepository.findByPhone(appointment.getVisitorPhone())
+                    .map(Blacklist::getReason).orElse("");
+            return ResponseEntity.badRequest().body("Error: 您的账号存在异常记录"
+                    + (reason == null || reason.isBlank() ? "" : "（因：" + reason + "）")
+                    + "，无法提交预约，请联系管理员处理");
         }
 
         // 1b. 管理员设置的预约时间限制：某些星期/具体日期暂停预约（如周六闭校、考试周）
@@ -399,6 +404,16 @@ public class AppointmentController {
     @RequireRole("ADMIN")
     public List<Appointment> adminPending() {
         List<Appointment> list = repository.findByStatus(PENDING_ADMIN);
+        // 来访日期离今天越近排得越靠前，管理员先审快到期的单子；
+        // 同样远的，未过期（今天及以后）的排在过期（昨天及以前）的前面
+        long today = LocalDate.now().toEpochDay();
+        list.sort(Comparator
+                .comparingLong((Appointment a) -> Math.abs(
+                        (a.getVisitDate() == null ? LocalDate.MAX : a.getVisitDate()).toEpochDay() - today))
+                .thenComparing(a -> a.getVisitDate() != null && a.getVisitDate().toEpochDay() >= today, Comparator.reverseOrder())
+                .thenComparing(Appointment::getId));
+        // 密钥是访客凭证的根，不该随列表外泄
+        list.forEach(a -> a.setSecret(null));
         fillAreaNames(list);
         return list;
     }

@@ -13,8 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -30,9 +30,6 @@ import java.util.stream.Collectors;
 @RequestMapping("/api/gate")
 @CrossOrigin(origins = "*")
 public class GateController {
-
-    /** 最晚进校 17:00，留够至少一小时在校时间 */
-    private static final LocalTime LATEST_ENTRY = LocalTime.of(17, 0);
 
     @Autowired private AppointmentRepository appointmentRepository;
     @Autowired private AccessRecordRepository accessRecordRepository;
@@ -81,8 +78,16 @@ public class GateController {
             if (!LocalDate.now().equals(app.getVisitDate())) {
                 return fail(response, "该预约不是来访当天，不能进校");
             }
-            if (LocalTime.now().isAfter(LATEST_ENTRY)) {
-                return fail(response, "已过最晚进校时间 17:00");
+            // 只在预约时段内放行：来早了「还未到预约时间」，来晚了码已失效；
+            // 出校不受这里限制，人已经在校内总得让出去
+            LocalTime start = app.getVisitTimeStart();
+            LocalTime end = app.getVisitTimeEnd();
+            LocalTime now = LocalTime.now();
+            if (start != null && now.isBefore(start)) {
+                return fail(response, "还未到预约时间 " + start + "，通行码暂不能使用");
+            }
+            if (end != null && now.isAfter(end)) {
+                return fail(response, "已超过预约时段 " + end + "，通行码已失效");
             }
             if (record != null && "INSIDE".equals(record.getStatus())) {
                 return fail(response, "该访客已在校园内");
@@ -250,9 +255,13 @@ public class GateController {
         ticket.setStatus("PENDING");
         ticket.setCreatedAt(LocalDateTime.now());
         ticket.setHandledAt(null);
-        // 门卫核销输入框里还留着码，说明是这条预约出的问题，顺手关联上；
-        // 没带码（尾随、人证不符这类）就保持不关联，描述里写清楚即可
-        if (!isBlank(ticket.getCode())) {
+        // 关联预约的三个来源，按优先级：门卫上报时明确选了访客 > 输入框里留着的通行码 > 不关联。
+        // 有预约才能定位到人，管理员才能拉黑/警告；只有描述的工单只能「仅处理」
+        if (ticket.getAppointmentId() != null
+                && !appointmentRepository.existsById(ticket.getAppointmentId())) {
+            ticket.setAppointmentId(null);
+        }
+        if (ticket.getAppointmentId() == null && !isBlank(ticket.getCode())) {
             Appointment app = findByCode(ticket.getCode().trim());
             if (app != null) {
                 ticket.setAppointmentId(app.getId());

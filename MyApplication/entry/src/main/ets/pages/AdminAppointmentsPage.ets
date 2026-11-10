@@ -138,6 +138,13 @@ struct AdminAppointmentsPage {
     }
   }
 
+  /** 倒计时带分钟显示，不然走到 59 秒时看着像「60 秒一轮」 */
+  private credentialLeftText(): string {
+    const m = Math.floor(this.credentialLeft / 60);
+    const s = this.credentialLeft % 60;
+    return m > 0 ? m + ' 分 ' + s + ' 秒' : s + ' 秒';
+  }
+
   stopTimer() {
     if (this.timerId !== -1) {
       clearInterval(this.timerId);
@@ -163,21 +170,22 @@ struct AdminAppointmentsPage {
       Scroll() {
         Column({ space: 16 }) {
           // ---------- 状态筛选 ----------
-          Scroll() {
-            Row({ space: 8 }) {
-              ForEach(this.filters, (f: string) => {
-                Text(f ? statusText(f) : '全部')
-                  .fontSize(13)
-                  .padding({ left: 14, right: 14, top: 7, bottom: 7 })
-                  .borderRadius(16)
-                  .backgroundColor(this.statusFilter === f ? '#007DFF' : Color.White)
-                  .fontColor(this.statusFilter === f ? Color.White : '#5E5E66')
-                  .onClick(() => this.switchFilter(f))
-              }, (f: string) => f ? f : 'all')
-            }
-          }
-          .scrollable(ScrollDirection.Horizontal)
-          .width('100%')
+          // 【演示隐藏】胶囊导航暂不展示，恢复时取消注释即可
+          // Scroll() {
+          //   Row({ space: 8 }) {
+          //     ForEach(this.filters, (f: string) => {
+          //       Text(f ? statusText(f) : '全部')
+          //         .fontSize(13)
+          //         .padding({ left: 14, right: 14, top: 7, bottom: 7 })
+          //         .borderRadius(16)
+          //         .backgroundColor(this.statusFilter === f ? '#007DFF' : Color.White)
+          //         .fontColor(this.statusFilter === f ? Color.White : '#5E5E66')
+          //         .onClick(() => this.switchFilter(f))
+          //     }, (f: string) => f ? f : 'all')
+          //   }
+          // }
+          // .scrollable(ScrollDirection.Horizontal)
+          // .width('100%')
 
           Text('共 ' + this.list.length + ' 条。点「出示通行码」可以把动态码调出来念给门卫——'
             + '访客手机没电时用得上。')
@@ -252,7 +260,7 @@ struct AdminAppointmentsPage {
                       Text(this.credentialCode)
                         .fontSize(40).fontWeight(FontWeight.Bold)
                         .fontColor('#007DFF').letterSpacing(6)
-                      Text(this.credentialLeft + ' 秒后自动刷新')
+                      Text(this.credentialLeftText() + '后自动换码')
                         .fontSize(12).fontColor('#8E8E93')
                       if (this.credentialQr) {
                         Image(this.credentialQr).width(180).height(180).margin({ top: 6 })

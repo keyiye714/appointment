@@ -80,12 +80,13 @@ export struct AdminWorkbench {
           Divider().color('#F1F3F5')
           EntryRow({ label: '账号管理', desc: '新建门卫/管理员，封禁违规账号',
             badge: -1, url: 'pages/AdminUserPage' })
-          Divider().color('#F1F3F5')
-          EntryRow({ label: '操作日志', desc: '管理员做过的每一步都留痕',
-            badge: -1, url: 'pages/AdminLogPage' })
-          Divider().color('#F1F3F5')
-          EntryRow({ label: '系统工具', desc: '手动触发离校管控、查看进出记录',
-            badge: -1, url: 'pages/AdminSystemPage' })
+          // 【演示隐藏】操作日志与系统工具暂不开放，恢复时取消注释即可
+          // Divider().color('#F1F3F5')
+          // EntryRow({ label: '操作日志', desc: '管理员做过的每一步都留痕',
+          //   badge: -1, url: 'pages/AdminLogPage' })
+          // Divider().color('#F1F3F5')
+          // EntryRow({ label: '系统工具', desc: '手动触发离校管控、查看进出记录',
+          //   badge: -1, url: 'pages/AdminSystemPage' })
         }
         .width('100%').padding({ left: 18, right: 18 })
         .backgroundColor(Color.White).borderRadius(20)

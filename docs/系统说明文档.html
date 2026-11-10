@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>校园访客预约系统 · 说明文档</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; color: #2b2b33; background: #f7f9fa; line-height: 1.75; }
+  /* ---------- 布局 ---------- */
+  .layout { display: flex; max-width: 1280px; margin: 0 auto; }
+  nav {
+    width: 230px; position: fixed; top: 0; left: 0; bottom: 0; overflow-y: auto;
+    background: #ffffff; border-right: 1px solid #e8eaed; padding: 24px 0;
+  }
+  nav .logo { font-size: 17px; font-weight: bold; padding: 0 20px 16px; color: #007DFF; border-bottom: 1px solid #f1f3f5; margin-bottom: 12px; }
+  nav a { display: block; padding: 9px 20px; color: #5e5e66; text-decoration: none; font-size: 14px; border-left: 3px solid transparent; }
+  nav a:hover { background: #f2f6ff; color: #007DFF; border-left-color: #007DFF; }
+  nav .group { padding: 12px 20px 4px; font-size: 11px; color: #b0b4ba; }
+  main { margin-left: 230px; padding: 36px 40px 80px; flex: 1; max-width: 960px; }
+  h1 { font-size: 26px; margin-bottom: 6px; }
+  .sub { color: #8e8e93; font-size: 13px; margin-bottom: 28px; }
+  h2 { font-size: 21px; margin: 40px 0 14px; padding-bottom: 8px; border-bottom: 2px solid #e8f1ff; color: #18181a; }
+  h2 .anchor-tag { font-size: 11px; color: #b0b4ba; font-weight: normal; margin-left: 8px; }
+  h3 { font-size: 16px; margin: 22px 0 8px; color: #18181a; }
+  p { margin: 8px 0; font-size: 14px; }
+  ul, ol { margin: 8px 0 8px 22px; font-size: 14px; }
+  li { margin: 4px 0; }
+  /* ---------- 组件 ---------- */
+  .card { background: #fff; border-radius: 12px; padding: 18px 22px; margin: 14px 0; box-shadow: 0 1px 4px rgba(0,0,0,.05); }
+  .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 12px 0; }
+  .step { background: #e8f1ff; color: #0a58c8; border-radius: 8px; padding: 7px 13px; font-size: 13px; font-weight: 500; }
+  .step.warn { background: #fff3e0; color: #a05a1b; }
+  .step.red { background: #ffebec; color: #c62828; }
+  .step.green { background: #e8f5e9; color: #2e7d32; }
+  .arrow { color: #b0b4ba; font-size: 15px; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; background: #fff; font-size: 13px; border-radius: 10px; overflow: hidden; }
+  th { background: #f2f4f7; text-align: left; padding: 9px 12px; font-size: 12px; color: #5e5e66; }
+  td { padding: 8px 12px; border-top: 1px solid #f1f3f5; vertical-align: top; }
+  code, .mono { font-family: Consolas, "Courier New", monospace; background: #f2f4f7; padding: 2px 6px; border-radius: 5px; font-size: 12.5px; color: #c7254e; }
+  pre { background: #1e1e28; color: #d8dee9; border-radius: 10px; padding: 16px 18px; overflow-x: auto; font-size: 13px; margin: 12px 0; line-height: 1.7; }
+  pre code { background: none; color: inherit; padding: 0; }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 9px; margin-right: 4px; }
+  .tag.get { background: #e8f1ff; color: #007DFF; }
+  .tag.post { background: #e8f5e9; color: #2e7d32; }
+  .tag.put { background: #fff3e0; color: #a05a1b; }
+  .tag.del { background: #ffebec; color: #c62828; }
+  .note { background: #fffbe8; border-left: 4px solid #f5c518; border-radius: 8px; padding: 10px 14px; font-size: 13px; margin: 12px 0; }
+  .tip { background: #e8f5e9; border-left: 4px solid #43a047; border-radius: 8px; padding: 10px 14px; font-size: 13px; margin: 12px 0; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 900px) { nav { display: none; } main { margin-left: 0; } .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="layout">
+
+<nav>
+  <div class="logo">访客预约系统文档</div>
+  <a href="#intro">一、功能介绍</a>
+  <a href="#roles">· 角色与权限</a>
+  <a href="#features">· 功能总览</a>
+  <a href="#flow-booking">二、预约实现链路</a>
+  <a href="#flow-approve">· 审批与通行码</a>
+  <a href="#flow-gate">· 门岗核销</a>
+  <a href="#flow-warn">三、警告实现链路</a>
+  <a href="#flow-exception">· 异常工单</a>
+  <a href="#flow-blacklist">· 拉黑与警告</a>
+  <a href="#tech">四、技术说明</a>
+  <a href="#tech-stack">· 技术栈</a>
+  <a href="#tech-key">· 关键设计</a>
+  <a href="#tech-db">· 数据库与种子数据</a>
+  <a href="#startup">五、手动启动操作说明</a>
+  <a href="#start-backend">· 启动后端</a>
+  <a href="#start-frontend">· 构建并安装 App</a>
+  <a href="#accounts">· 测试账号</a>
+  <a href="#api">六、接口文档</a>
+  <a href="#api-user">· 用户 /api/users</a>
+  <a href="#api-appt">· 预约 /api/appointments</a>
+  <a href="#api-gate">· 门岗 /api/gate</a>
+  <a href="#api-admin">· 管理员 /api/admin</a>
+  <a href="#api-blacklist">· 黑名单 /api/blacklist</a>
+  <a href="#api-announce">· 公告 /api/announcements</a>
+  <a href="#api-notify">· 消息 /api/notifications</a>
+  <a href="#faq">七、常见问题</a>
+</nav>
+
+<main>
+<h1>校园访客预约系统 · 说明文档</h1>
+<div class="sub">HarmonyOS 前端 + Spring Boot 后端 + MySQL · 文档更新于 2026-11-10</div>
+
+<!-- ================= 功能介绍 ================= -->
+<h2 id="intro">一、功能介绍</h2>
+
+<h3 id="roles">角色与权限</h3>
+<table>
+  <tr><th>角色</th><th>登录方式</th><th>核心职责</th></tr>
+  <tr><td><b>访客 VISITOR</b></td><td>手机号自助注册，或种子账号</td><td>发起预约、出示动态通行码、查看预约记录与提醒</td></tr>
+  <tr><td><b>受访人 HOST</b></td><td>学号/工号注册，与名册比对</td><td>确认或拒绝访客申请、查看来访安排、上报异常</td></tr>
+  <tr><td><b>门卫 GUARD</b></td><td>管理员后台创建</td><td>核销通行码（进/出校）、超时补登记、上报异常</td></tr>
+  <tr><td><b>管理员 ADMIN</b></td><td>后台创建（种子 admin）</td><td>终审预约、异常工单处置、黑名单、公告、名册、区域、预约设置、统计</td></tr>
+</table>
+
+<h3 id="features">功能总览</h3>
+<div class="grid">
+  <div class="card">
+    <b>访客端</b>
+    <ul>
+      <li>发起新预约：选楼栋→房间自动带出受访人，日历/时间选择器拦截过去日期与已过时段</li>
+      <li>我的预约：今日预约置顶高亮 + 顶部醒目提醒条；被拉黑时红色横幅且禁用提交</li>
+      <li>动态通行码：6 位短码 + 二维码，<b>5 分钟一换</b>，带分钟级倒计时</li>
+      <li>首页公告栏；消息中心接收审批结果、到访与警告提醒</li>
+    </ul>
+  </div>
+  <div class="card">
+    <b>受访人端</b>
+    <ul>
+      <li>待确认列表：确认 / 拒绝（拒绝自动生成异常工单）</li>
+      <li>全部来访安排、到校实时提醒</li>
+      <li>主动上报异常（形迹可疑、冒名顶替等）</li>
+    </ul>
+  </div>
+  <div class="card">
+    <b>门卫端</b>
+    <ul>
+      <li>核销页：今日进/离校概况、手输或扫码核销、超时补登记离校、上报异常（可关联具体访客）</li>
+      <li>记录页：进出记录筛选与历史查询</li>
+      <li>核销校验：仅来访当天、仅预约时段内可进（早到「还未到预约时间」、晚到「通行码已失效」）</li>
+    </ul>
+  </div>
+  <div class="card">
+    <b>管理员端</b>
+    <ul>
+      <li>预约终审（可看访客底细：来访次数、异常、黑名单命中）</li>
+      <li>异常工单处置：仅处理 / 发出警告 / 拉入黑名单</li>
+      <li>黑名单管理（可搜索）、公告管理（双页签 + 配图）、名册 / 区域 / 预约设置、数据统计</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ================= 预约链路 ================= -->
+<h2 id="flow-booking">二、预约实现链路</h2>
+
+<h3>1. 提交 → 双级审批</h3>
+<div class="flow">
+  <span class="step">访客提交 apply</span><span class="arrow">→</span>
+  <span class="step">校验：黑名单 / 预约设置 / 受访人 / 区域</span><span class="arrow">→</span>
+  <span class="step green">PENDING_HOST</span><span class="arrow">→</span>
+  <span class="step">受访人确认</span><span class="arrow">→</span>
+  <span class="step green">PENDING_ADMIN</span><span class="arrow">→</span>
+  <span class="step">管理员终审</span><span class="arrow">→</span>
+  <span class="step green">APPROVED（生成密钥 secret）</span>
+</div>
+<ul>
+  <li>提交时后端依次校验：手机号黑名单 → 管理员预约设置（每周几 / 指定日期禁约）→ 受访人存在且启用 → 访问区域启用；任一不过直接拒绝并提示原因。</li>
+  <li>受访人拒绝：状态 <code>REJECTED_HOST</code>，同时<b>自动生成异常工单</b>（见第三章）。</li>
+  <li>超 24 小时未确认 / 距来访不足 1 小时未确认：定时任务自动作废（<code>EXPIRED</code>）。</li>
+</ul>
+
+<h3 id="flow-approve">2. 通行码（动态短码）</h3>
+<div class="flow">
+  <span class="step green">APPROVED 时生成 32 字节密钥</span><span class="arrow">→</span>
+  <span class="step">TOTP(HmacSHA1) 每 5 分钟派生 6 位码</span><span class="arrow">→</span>
+  <span class="step">访客出示 码 + 二维码</span><span class="arrow">→</span>
+  <span class="step">门卫核销 verify</span>
+</div>
+<ul>
+  <li>码基于 RFC 6238 时间片（<code>TotpUtil</code>，时间片 300 秒），服务器只认当前与上一个时间片——截图转发的码很快失效，这是防冒充的核心。</li>
+  <li>二维码由后端生成图片，前端下载转 data URL 展示；页面倒计时与后端 <code>secondsLeft</code> 对齐，显示「X 分 Y 秒后自动换码」。</li>
+  <li>仅来访当天可取码；门卫核销时校验：日期=今天、当前时间在预约时段内、且未进校/未结束。时段外给出明确拒绝文案。</li>
+</ul>
+
+<h3 id="flow-gate">3. 门岗核销与离校</h3>
+<div class="flow">
+  <span class="step">门卫扫/输 6 位码</span><span class="arrow">→</span>
+  <span class="step">确认进入 → 生成进出记录 INSIDE</span><span class="arrow">→</span>
+  <span class="step">确认离开 → EXITED</span>
+</div>
+<ul>
+  <li>时段结束仍未离校：定时任务把记录标记 <code class="mono">OVERDUE</code> 并自动生成异常工单；门卫端可直接「登记离校」补录。</li>
+  <li>访客晚到的容错：当天仍可出示码核销进门，第二天才收尾记「未到访」，避免人还在门口码已失效。</li>
+</ul>
+
+<!-- ================= 警告链路 ================= -->
+<h2 id="flow-warn">三、警告实现链路（异常工单 → 处置 → 提醒）</h2>
+
+<h3 id="flow-exception">1. 异常工单的三个来源</h3>
+<table>
+  <tr><th>来源</th><th>触发方式</th><th>类型标识</th><th>是否关联预约</th></tr>
+  <tr><td>受访人拒绝</td><td>受访人点拒绝，<b>自动</b>生成</td><td><code>HOST_REJECT</code></td><td>是（可直接定位访客）</td></tr>
+  <tr><td>门卫上报</td><td>门卫端「上报异常」，可选关联校内/超时访客，或带通行码自动反查</td><td><code>GATE_DENIED</code></td><td>有则关联</td></tr>
+  <tr><td>超时未离校</td><td>定时任务扫描，<b>自动</b>生成</td><td><code>OVERDUE</code></td><td>是</td></tr>
+  <tr><td>受访人上报</td><td>受访人端主动上报</td><td><code>HOST_REPORT</code></td><td>有则关联</td></tr>
+</table>
+
+<h3 id="flow-blacklist">2. 管理员处置 → 访客端醒目提醒</h3>
+<div class="flow">
+  <span class="step">管理员打开异常工单</span><span class="arrow">→</span>
+  <span class="step">处理面板三选一</span><span class="arrow">→</span>
+  <span class="step warn">发出警告 WARN</span>
+  <span class="arrow">／</span>
+  <span class="step red">拉入黑名单 BLACKLIST</span>
+  <span class="arrow">／</span>
+  <span class="step">仅处理 RESOLVE</span>
+  <span class="arrow">→</span>
+  <span class="step green">访客端收到醒目提醒</span>
+</div>
+<ul>
+  <li><b>拉黑</b>：按预约上的访客手机号/身份证号写入黑名单，并向访客推送「您已被列入黑名单（原因）」；此后该访客提交预约被后端拦截，提示<b>带上拉黑原因</b>；访客首页出现<b>红色横幅</b>「账号异常，无法预约」常驻，「发起新预约」页提交按钮禁用。</li>
+  <li><b>警告</b>：向访客推送「访客行为警告 + 内容」；访客首页出现<b>橙色横幅</b>展示最新一条未读警告，标记已读后消失。</li>
+  <li>访客可随时通过 <code>GET /api/blacklist/my-status</code> 自查拉黑状态与原因。</li>
+  <li>处置结论会回推给上报人（门卫/受访人），在其消息页可见。</li>
+  <li>黑名单可在管理端手动增删与搜索；移出后访客恢复预约资格，红色横幅随之消失。</li>
+</ul>
+<div class="note">工单若没有关联预约（如门卫未带码上报），定位不到访客，只能「仅处理」——所以门卫上报时建议先在核销框输入/扫出通行码，或选择「关联访客」。</div>
+
+<!-- ================= 技术说明 ================= -->
+<h2 id="tech">四、技术说明</h2>
+
+<h3 id="tech-stack">技术栈</h3>
+<table>
+  <tr><th>层</th><th>技术</th><th>说明</th></tr>
+  <tr><td>前端</td><td>HarmonyOS ArkTS（DevEco Studio，API 22）</td><td>单 entry 模块，页面级组件 + 页内导航；<code>NetworkService</code> 统一封装 HTTP 与 Token</td></tr>
+  <tr><td>后端</td><td>Spring Boot 4 / Java 21（Maven）</td><td>REST 控制器 + JPA；<code>@RequireRole</code> 注解 + 拦截器做角色鉴权</td></tr>
+  <tr><td>数据库</td><td>MySQL（库 campus_visitor）</td><td><code>ddl-auto: update</code> 自动建表；启动时执行 <code>seed.sql</code>（INSERT IGNORE 幂等播种）</td></tr>
+  <tr><td>实时性</td><td>10 秒轮询 + 长轮询唤醒</td><td>列表页 10s 重拉；消息用 <code>/api/notifications/wait</code> 长轮询，有新消息即时唤醒刷新</td></tr>
+</table>
+
+<h3 id="tech-key">关键设计</h3>
+<ul>
+  <li><b>鉴权</b>：登录返回 token（内存 TokenStore，12h 过期），请求头 <code>Authorization: &lt;token&gt;</code> 直传不带 Bearer；拦截器按 <code>@RequireRole</code> 校验角色。</li>
+  <li><b>通行码防伪</b>：secret 只存后端，客户端永不持有；见上文件 <code>TotpUtil</code>。</li>
+  <li><b>访客身份</b>：预约的手机号以登录账号为准（不信任请求体），黑名单/画像/统计都靠它。</li>
+  <li><b>公告配图</b>：base64 直传入库（免 multipart 配置）；并支持「项目文件夹导入」——后端代读电脑 <code>D:\appointment\announcement_images</code>，解决模拟器无法从相册选图的问题。</li>
+  <li><b>前端状态刷新</b>：MainPage 切页签 tick +1 驱动各页签重拉；@Builder 传简单类型按值传递不会重渲染，需要响应式的数据直接在 Builder 内读 @State。</li>
+</ul>
+
+<h3 id="tech-db">数据库与种子数据</h3>
+<ul>
+  <li>核心表：<code>users / personnel_roster / appointments / access_records / exception_tickets / blacklist / notifications / announcements / announcement_images / areas / booking_rules / visit_logs</code>。</li>
+  <li>种子数据（首次启动自动生成，重复启动不重复插）：区域 5 个、名册 17 人（学号 2302210601~0612 + 教师 T2019001 等）、门卫与管理员账号、黑名单 3 条示例、演示预约与公告若干。</li>
+  <li>已知坑：种子演示预约 2101/2102/2104/2106 因 pass_code 撞库内唯一键被 IGNORE 跳过，属历史数据残留，不影响功能。</li>
+</ul>
+
+<!-- ================= 启动 ================= -->
+<h2 id="startup">五、手动启动操作说明</h2>
+
+<h3 id="start-backend">1. 启动后端（端口 8080）</h3>
+<pre><code>cd D:\appointment\visitor-system\backend
+
+:: 打包（JAVA_HOME 用 DevEco 自带 jbr）
+set JAVA_HOME=D:\xiazaixin\DevEco Studio\jbr
+mvnw package -DskipTests
+
+:: 启动（需 MySQL 已运行，root/123456，库 campus_visitor 自动建）
+"D:\xiazaixin\DevEco Studio\jbr\bin\java.exe" -jar target\visitor-system-0.0.1-SNAPSHOT.jar
+
+:: 验证：返回 401 即在线（该接口需要登录）
+curl http://localhost:8080/api/announcements</code></pre>
+
+<h3 id="start-frontend">2. 构建并安装 App 到模拟器</h3>
+<pre><code>:: 1) 启动模拟器（无需打开 DevEco 界面）
+"D:\xiazaixin\DevEco Studio\tools\emulator\Emulator.exe" ^
+  -hvd "nova 16 Pro" -path "C:\ProgramData\huawei\Emulator\deployed" ^
+  -t trace_x_commandPipe -imageRoot "C:\ProgramData\huawei\Sdk"
+:: 约 60~75 秒后 hdc list targets 出现 127.0.0.1:5555
+
+:: 2) 构建 HAP（在 D:\appointment\MyApplication 下）
+set DEVECO_SDK_HOME=D:\xiazaixin\DevEco Studio\sdk
+set PATH=D:\xiazaixin\DevEco Studio\jbr\bin;D:\xiazaixin\DevEco Studio\tools\node;%PATH%
+node "D:\xiazaixin\DevEco Studio\tools\hvigor\bin\hvigorw.js" ^
+  --mode module -p product=default assembleHap --no-daemon
+
+:: 3) 安装并启动
+"D:\xiazaixin\DevEco Studio\sdk\default\openharmony\toolchains\hdc.exe" ^
+  install -r entry\build\default\outputs\default\entry-default-unsigned.hap
+hdc shell aa start -a EntryAbility -b com.example.myapplication
+
+:: 4) 解锁模拟器锁屏（如报 10106102）
+hdc shell "power-shell wakeup; power-shell setmode 602; uitest uiInput swipe 660 2600 660 800 500"</code></pre>
+<div class="note">模拟器地址是 <code>10.0.2.2:8080</code>（宿主机别名）。App 一直报「网络连接失败」且后端正常时，多半是模拟器 NAT 劣化（ping 通但 TCP 超时），重启模拟器即恢复。</div>
+
+<h3 id="accounts">3. 测试账号（密码均为 123456）</h3>
+<table>
+  <tr><th>角色</th><th>账号</th><th>说明</th></tr>
+  <tr><td>管理员</td><td><code>admin</code></td><td>全部管理功能</td></tr>
+  <tr><td>门卫</td><td><code>guard_east</code> / <code>guard_west</code></td><td>东/西门岗</td></tr>
+  <tr><td>访客</td><td><code>visitor1</code></td><td>有历史数据；<code>13511112222</code> 为干净测试号</td></tr>
+  <tr><td>受访人</td><td><code>2302210601</code>（张三）等</td><td>学号即用户名</td></tr>
+</table>
+
+<h3>4. 公告配图（从电脑选图）</h3>
+<ol>
+  <li>把图片放进电脑文件夹 <code>D:\appointment\announcement_images</code>（jpg/png/webp）。</li>
+  <li>App 公告管理 → 上传图片 → <b>从项目文件夹选择</b> → 点「用这张」。</li>
+  <li>也可以用「从相册选择 / 从文件选择」（真机体验更完整）。</li>
+</ol>
+
+<!-- ================= 接口文档 ================= -->
+<h2 id="api">六、接口文档（全部真实接口）</h2>
+<p>Base URL：<code>http://&lt;host&gt;:8080</code>；除「公开」标注外均需请求头 <code>Authorization: &lt;token&gt;</code>（登录返回的 token 直传，不带 Bearer）。返回统一为 JSON：<code>{"status":"success|fail","message":...}</code>，列表类接口直接返回 JSON 数组。</p>
+
+<table>
+  <tr><th style="width:130px">模块</th><th>接口</th><th style="width:90px">角色</th><th>说明</th></tr>
+
+  <tr><td rowspan="8"><b>/api/users</b><br>用户与登录</td>
+    <td><span class="tag post">POST</span>/login</td><td>公开</td><td>登录，返回 token、realName、role</td></tr>
+  <tr><td><span class="tag post">POST</span>/register</td><td>公开</td><td>注册：role=VISITOR 按手机号建号；role=HOST 按学号/工号与名册比对</td></tr>
+  <tr><td><span class="tag post">POST</span>/create</td><td>ADMIN</td><td>创建门卫 / 管理员账号</td></tr>
+  <tr><td><span class="tag get">GET</span>/list</td><td>ADMIN</td><td>账号列表（账号管理页）</td></tr>
+  <tr><td><span class="tag post">POST</span>/toggle-status</td><td>ADMIN</td><td>启用 / 封禁账号</td></tr>
+  <tr><td><span class="tag post">POST</span>/reset-password</td><td>ADMIN</td><td>重置指定账号密码</td></tr>
+  <tr><td><span class="tag post">POST</span>/change-password</td><td>登录用户</td><td>修改自己的密码（改密后旧 token 吊销）</td></tr>
+  <tr><td><span class="tag post">POST</span>/logout</td><td>登录用户</td><td>退出登录，吊销 token</td></tr>
+
+  <tr><td rowspan="13"><b>/api/appointments</b><br>预约</td>
+    <td><span class="tag post">POST</span>/apply</td><td>VISITOR</td><td>提交预约：黑名单 → 预约设置（星期/日期禁约）→ 受访人 → 区域 四道校验</td></tr>
+  <tr><td><span class="tag get">GET</span>/history</td><td>VISITOR</td><td>我的预约列表</td></tr>
+  <tr><td><span class="tag get">GET</span>/{id}</td><td>相关角色</td><td>预约详情（后端按角色判可见性）</td></tr>
+  <tr><td><span class="tag post">POST</span>/cancel/{id}</td><td>VISITOR</td><td>取消预约（进行中的才可取消）</td></tr>
+  <tr><td><span class="tag del">DEL</span>/{id}</td><td>VISITOR</td><td>删除记录（软删 hidden；进行中的需先取消）</td></tr>
+  <tr><td><span class="tag get">GET</span>/host/pending</td><td>HOST</td><td>我的待确认来访</td></tr>
+  <tr><td><span class="tag get">GET</span>/host/all</td><td>HOST</td><td>我的全部来访安排（按日期倒序）</td></tr>
+  <tr><td><span class="tag post">POST</span>/host/confirm/{id}</td><td>HOST</td><td>确认来访 → 进入待管理员终审</td></tr>
+  <tr><td><span class="tag post">POST</span>/host/reject/{id}</td><td>HOST</td><td>拒绝来访（body: {reason}），自动生成 HOST_REJECT 工单</td></tr>
+  <tr><td><span class="tag post">POST</span>/host/exception</td><td>HOST</td><td>受访人上报异常（形迹可疑 / 冒名顶替等）</td></tr>
+  <tr><td><span class="tag get">GET</span>/admin/pending · /admin/all?status=</td><td>ADMIN</td><td>待终审（按来访日期排序）· 全部预约（可按状态筛）</td></tr>
+  <tr><td><span class="tag post">POST</span>/admin/approve/{id} · /admin/reject/{id}</td><td>ADMIN</td><td>终审通过（生成 TOTP secret）/ 驳回（body: {reason}）</td></tr>
+  <tr><td><span class="tag get">GET</span>/admin/visitor-profile?phone=</td><td>ADMIN</td><td>访客底细：来访次数、异常记录、黑名单命中</td></tr>
+  <tr><td><span class="tag post">POST</span>/admin/create</td><td>ADMIN</td><td>代客创建预约</td></tr>
+  <tr><td><span class="tag put">PUT</span>/admin/{id} · <span class="tag del">DEL</span>/admin/{id}</td><td>ADMIN</td><td>编辑 / 删除任意预约</td></tr>
+  <tr><td><span class="tag get">GET</span>/credential/{id}</td><td>VISITOR</td><td>取当前动态码 + secondsLeft（仅来访当天；管理员代取出示同走此接口）</td></tr>
+  <tr><td><span class="tag get">GET</span>/credential/{id}/qrcode</td><td>VISITOR</td><td>二维码 png 字节流</td></tr>
+
+  <tr><td rowspan="5"><b>/api/gate</b><br>门岗核销</td>
+    <td><span class="tag post">POST</span>/verify</td><td>GUARD/ADMIN</td><td>核销：{code, action: ENTRY|EXIT, gateName}；进校校验当天 + 预约时段内 + 未重复</td></tr>
+  <tr><td><span class="tag get">GET</span>/records</td><td>GUARD/ADMIN</td><td>进出记录列表</td></tr>
+  <tr><td><span class="tag get">GET</span>/overview</td><td>GUARD/ADMIN</td><td>概况：今日进/离校、当前校内、超时未离校列表</td></tr>
+  <tr><td><span class="tag post">POST</span>/exit/{appointmentId}</td><td>GUARD/ADMIN</td><td>超时访客按预约 id 补登记离校</td></tr>
+  <tr><td><span class="tag post">POST</span>/exception</td><td>GUARD/ADMIN</td><td>上报异常：{description, code? 或 appointmentId?}，关联上即可被拉黑/警告</td></tr>
+
+  <tr><td rowspan="5"><b>/api/admin</b><br>管理员处置</td>
+    <td><span class="tag get">GET</span>/exceptions?status=</td><td>ADMIN</td><td>异常工单列表（PENDING / RESOLVED）</td></tr>
+  <tr><td><span class="tag post">POST</span>/exceptions/handle/{id}</td><td>ADMIN</td><td>处置工单：{action: RESOLVE|WARN|BLACKLIST, note}；拉黑写黑名单并通知访客</td></tr>
+  <tr><td><span class="tag get">GET</span> · <span class="tag post">POST</span>/booking-rules</td><td>ADMIN</td><td>读 / 存预约设置：closedWeekdays（1-7 逗号分隔）、closedDates（yyyy-MM-dd 逗号分隔）</td></tr>
+  <tr><td><span class="tag post">POST</span>/run-schedule?task=</td><td>ADMIN</td><td>手动触发定时任务（离校管控 / 未到访收尾，演示用）</td></tr>
+  <tr><td><span class="tag get">GET</span>/logs</td><td>ADMIN</td><td>操作日志（VisitLogController /api/admin/logs；前端入口已隐藏但接口保留）</td></tr>
+
+  <tr><td rowspan="1"><b>/api/admin/stats</b><br>统计</td>
+    <td><span class="tag get">GET</span>/</td><td>ADMIN</td><td>数据统计：来访趋势、状态分布、常客排行、今日概况</td></tr>
+
+  <tr><td rowspan="5"><b>/api/blacklist</b><br>黑名单</td>
+    <td><span class="tag get">GET</span>/</td><td>ADMIN</td><td>黑名单列表</td></tr>
+  <tr><td><span class="tag post">POST</span>/</td><td>ADMIN</td><td>新增（手机号 / 身份证号至少一个 + 原因）</td></tr>
+  <tr><td><span class="tag del">DEL</span>/{id}</td><td>ADMIN</td><td>移出黑名单</td></tr>
+  <tr><td><span class="tag get">GET</span>/check?phone=&amp;idCard=</td><td>ADMIN</td><td>审批页命中检查 {hit, reason}</td></tr>
+  <tr><td><span class="tag get">GET</span>/my-status</td><td>VISITOR</td><td>访客自查 {blocked, reason}——首页红色横幅数据源</td></tr>
+
+  <tr><td rowspan="7"><b>/api/announcements</b><br>公告</td>
+    <td><span class="tag get">GET</span>/ · /{id}</td><td>登录用户</td><td>公告列表（最新在前）/ 详情</td></tr>
+  <tr><td><span class="tag post">POST</span>/</td><td>ADMIN</td><td>发布公告：{title, content?, imageId?}</td></tr>
+  <tr><td><span class="tag del">DEL</span>/{id}</td><td>ADMIN</td><td>删除公告</td></tr>
+  <tr><td><span class="tag post">POST</span>/upload</td><td>ADMIN</td><td>上传配图：{data: base64, contentType}，返回 imageId</td></tr>
+  <tr><td><span class="tag get">GET</span>/image/{id}</td><td>登录用户</td><td>配图二进制（客户端转 data URL 展示）</td></tr>
+  <tr><td><span class="tag get">GET</span>/local-images</td><td>ADMIN</td><td>项目文件夹候选图：读 D:\appointment\announcement_images（jpg/jpeg/png/webp）</td></tr>
+  <tr><td><span class="tag post">POST</span>/local-images/import</td><td>ADMIN</td><td>导入项目文件夹图片：{name}，返回 imageId（防路径穿越校验）</td></tr>
+
+  <tr><td rowspan="4"><b>/api/notifications</b><br>站内消息</td>
+    <td><span class="tag get">GET</span>/</td><td>登录用户</td><td>我的消息（预约进展 / 到访提醒 / 警告 / 黑名单通知）</td></tr>
+  <tr><td><span class="tag get">GET</span>/wait</td><td>登录用户</td><td>长轮询（挂最多 30s），有新消息立即返回信号</td></tr>
+  <tr><td><span class="tag post">POST</span>/read/{id} · /unread/{id}</td><td>登录用户</td><td>标记已读 / 未读</td></tr>
+
+  <tr><td rowspan="6"><b>/api/roster</b><br>校内名册</td>
+    <td><span class="tag get">GET</span>/buildings</td><td>登录用户</td><td>楼栋列表（访客选楼栋）</td></tr>
+  <tr><td><span class="tag get">GET</span>/rooms?building=</td><td>登录用户</td><td>房间 + 姓名（选中即带出受访人）</td></tr>
+  <tr><td><span class="tag get">GET</span>/all</td><td>ADMIN</td><td>名册全量（名册维护页）</td></tr>
+  <tr><td><span class="tag post">POST</span>/</td><td>ADMIN</td><td>新增名册条目（编号/姓名/类型/楼栋/房间）</td></tr>
+  <tr><td><span class="tag put">PUT</span>/{id}</td><td>ADMIN</td><td>编辑名册条目</td></tr>
+  <tr><td><span class="tag del">DEL</span>/{id}</td><td>ADMIN</td><td>删除名册条目</td></tr>
+
+  <tr><td rowspan="5"><b>/api/areas</b><br>访问区域</td>
+    <td><span class="tag get">GET</span>/ · /all</td><td>登录用户</td><td>启用区域（访客下拉数据源）/ 全量</td></tr>
+  <tr><td><span class="tag post">POST</span>/</td><td>ADMIN</td><td>新增区域</td></tr>
+  <tr><td><span class="tag put">PUT</span>/{id}</td><td>ADMIN</td><td>编辑区域（含启用 / 停用）</td></tr>
+  <tr><td><span class="tag del">DEL</span>/{id}</td><td>ADMIN</td><td>删除区域</td></tr>
+</table>
+<div class="note">前端 HTTP 统一封装在 <code>MyApplication/entry/src/main/ets/utils/NetworkService.ets</code>（Token 注入、统一错误文案、长轮询、二维码下载转 data URL）。</div>
+
+<!-- ================= FAQ ================= -->
+<h2 id="faq">七、常见问题</h2>
+<div class="card">
+  <p><b>App 一直「网络连接失败」，后端明明启动了？</b></p>
+  <p>先确认 8080 能 curl 通；再在模拟器里 ping 10.0.2.2。若 ping 通但 HTTP 全超时，是模拟器 NAT 劣化，重启模拟器即恢复。</p>
+  <p><b>核销提示「还未到预约时间 / 通行码已失效」？</b></p>
+  <p>核销进门只允许在预约时段内；出校不受限制。这是设计行为。</p>
+  <p><b>公告上传图片选不了？</b></p>
+  <p>模拟器相册是空的。用「从项目文件夹选择」：把图放到 <code>D:\appointment\announcement_images</code> 后重新打开列表。</p>
+  <p><b>种子预约 2101 等查不到？</b></p>
+  <p>历史数据 pass_code 撞唯一键被 INSERT IGNORE 跳过，属演示数据残留，不影响功能。</p>
+  <p><b>验证码输对了却提示无效？</b></p>
+  <p>码 5 分钟一换，且手机/服务器时钟差过大只能容一个时间片；重新打开通行码页取最新码。</p>
+</div>
+
+<div class="tip" style="margin-top:32px;">
+  相关文档：<code>docs/异常处理链路验证报告.md</code>（异常链路实测记录与 13 张截图）、<code>docs/shots/</code>（留痕截图）。
+</div>
+
+</main>
+</div>
+</body>
+</html>

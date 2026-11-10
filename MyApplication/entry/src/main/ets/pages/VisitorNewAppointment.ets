@@ -1,6 +1,7 @@
 import { NetworkService, Area, RosterItem } from '../utils/NetworkService';
 import { Appointment } from '../models/Appointment';
 import { DateField } from './DateField';
+import { VisitorAlertBanner } from './VisitorAlertBanner';
 
 /**
  * 访客「发起预约」页签。原来挤在首页表单里，现在单独占一个底部页签。
@@ -25,6 +26,9 @@ export struct VisitorNewAppointment {
   @State endTime: string = '17:00';
   @State reason: string = '';
   @State submitting: boolean = false;
+  /** 被拉黑就不让填单提交了，横幅也压在表单顶上 */
+  @State blocked: boolean = false;
+  @State blockedReason: string = '';
 
   private rooms: RosterItem[] = [];
   private areas: Area[] = [];
@@ -39,6 +43,48 @@ export struct VisitorNewAppointment {
     const m = (d.getMonth() + 1).toString().padStart(2, '0');
     const day = d.getDate().toString().padStart(2, '0');
     return `${d.getFullYear()}-${m}-${day}`;
+  }
+
+  /** 当前时刻 HH:MM，补零后能直接按字符串比较 */
+  static nowHM(): string {
+    const d = new Date();
+    return d.getHours().toString().padStart(2, '0') + ':' + d.getMinutes().toString().padStart(2, '0');
+  }
+
+  /** 选的是今天且时刻已经过去 → 不能预约 */
+  private isPast(hm: string): boolean {
+    return this.visitDate === VisitorNewAppointment.today() && hm <= VisitorNewAppointment.nowHM();
+  }
+
+  /** 点时间框弹时间选择器；当天已过去的时段直接拦下 */
+  private pickTime(isStart: boolean) {
+    const cur = (isStart ? this.startTime : this.endTime).split(':');
+    TimePickerDialog.show({
+      selected: new Date(2000, 0, 1, Number(cur[0]) || 0, Number(cur[1]) || 0),
+      useMilitaryTime: true,
+      onAccept: (v: TimePickerResult) => {
+        const hm = v.hour.toString().padStart(2, '0') + ':' + v.minute.toString().padStart(2, '0');
+        if (this.isPast(hm)) {
+          this.getUIContext().showAlertDialog({
+            message: '不能约过去时间（现在是 ' + VisitorNewAppointment.nowHM() + '），请重新选择'
+          });
+          return;
+        }
+        if (isStart) {
+          if (hm >= this.endTime) {
+            this.getUIContext().showAlertDialog({ message: '开始时间需早于结束时间' });
+            return;
+          }
+          this.startTime = hm;
+        } else {
+          if (hm <= this.startTime) {
+            this.getUIContext().showAlertDialog({ message: '结束时间需晚于开始时间' });
+            return;
+          }
+          this.endTime = hm;
+        }
+      }
+    });
   }
 
   async loadBaseData() {
@@ -77,6 +123,14 @@ export struct VisitorNewAppointment {
   }
 
   async submit() {
+    if (this.blocked) {
+      this.getUIContext().showAlertDialog({
+        message: '您的账号存在异常记录'
+          + (this.blockedReason ? '（因：' + this.blockedReason + '）' : '')
+          + '，无法提交预约，请联系管理员处理'
+      });
+      return;
+    }
     if (this.selectedRoomIndex < 0) {
       this.getUIContext().showAlertDialog({ message: '请选择要访问的人' });
       return;
@@ -87,6 +141,13 @@ export struct VisitorNewAppointment {
     }
     if (!this.reason) {
       this.getUIContext().showAlertDialog({ message: '请填写来访事由' });
+      return;
+    }
+    // 兜底：填表期间时间过去了，当天已过时段不能提交
+    if (this.isPast(this.startTime)) {
+      this.getUIContext().showAlertDialog({
+        message: '不能约过去时间（现在是 ' + VisitorNewAppointment.nowHM() + '），请重新选择'
+      });
       return;
     }
 
@@ -127,6 +188,14 @@ export struct VisitorNewAppointment {
   build() {
     Scroll() {
       Column({ space: 14 }) {
+        // 拉黑提醒压在表单最上面；blocked 时提交按钮一并禁用
+        VisitorAlertBanner({
+          onStatus: (blocked: boolean, reason: string): void => {
+            this.blocked = blocked;
+            this.blockedReason = reason;
+          }
+        })
+
         Text('发起新预约').fontSize(16).fontWeight(FontWeight.Bold).width('100%')
 
         // 楼栋
@@ -180,16 +249,16 @@ export struct VisitorNewAppointment {
         this.InputRow('text_book_closed', '来访事由', this.reason, (v: string) => this.reason = v)
 
         Row({ space: 10 }) {
-          this.InputRow('clock', '开始时间', this.startTime, (v: string) => this.startTime = v, 1)
-          this.InputRow('clock', '结束时间', this.endTime, (v: string) => this.endTime = v, 1)
+          this.TimeRow('开始时间', true)
+          this.TimeRow('结束时间', false)
         }
 
-        Text('提示：时段表示什么时候到校，填好日期和起止时间即可。')
+        Text('提示：点击时间框选择时段；当天的已过时段（如现在 10 点，9 点档）不能预约。')
           .fontSize(12).fontColor('#8E8E93').width('100%')
 
-        Button(this.submitting ? '提交中...' : '提交预约')
-          .width('100%').height(50).backgroundColor('#007DFF').borderRadius(24)
-          .enabled(!this.submitting)
+        Button(this.submitting ? '提交中...' : (this.blocked ? '账号异常，无法预约' : '提交预约'))
+          .width('100%').height(50).backgroundColor(this.blocked ? '#B0B4BA' : '#007DFF').borderRadius(24)
+          .enabled(!this.submitting && !this.blocked)
           .onClick(() => this.submit())
       }
       .width('92%').margin({ top: 16, bottom: 40 }).padding(20)
@@ -210,5 +279,25 @@ export struct VisitorNewAppointment {
     }
     .width('100%').padding(12).backgroundColor('#F7F7F7').borderRadius(12)
     .layoutWeight(weight > 0 ? weight : 0)
+  }
+
+  /** 时间改成点选，不再手填——手填 9:5 这种脏值后端也拦不住。
+   *  注意别把 startTime/endTime 当参数传进来：@Builder 对简单类型按值传，
+   *  选完时间状态变了这里也不会重渲染，得让 builder 直接读 @State */
+  @Builder
+  TimeRow(label: string, isStart: boolean) {
+    Row({ space: 12 }) {
+      SymbolGlyph($r('sys.symbol.clock')).fontSize(20).fontColor(['#888888'])
+      Column({ space: 2 }) {
+        Text(label).fontSize(11).fontColor('#8E8E93')
+        Text(isStart ? this.startTime : this.endTime).fontSize(16).fontColor('#18181A')
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+      Text('›').fontSize(16).fontColor('#C7C7CC')
+    }
+    .width('100%').padding(12).backgroundColor('#F7F7F7').borderRadius(12)
+    .layoutWeight(1)
+    .onClick(() => this.pickTime(isStart))
   }
 }

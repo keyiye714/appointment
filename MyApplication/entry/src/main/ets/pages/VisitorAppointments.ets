@@ -112,6 +112,98 @@ export struct VisitorAppointments {
     return t.replace('T', ' ').substring(0, 16);
   }
 
+  /** 今天的日期标签，如「11月10日」 */
+  private todayLabel(): string {
+    const now = new Date();
+    return `${now.getMonth() + 1}月${now.getDate()}日`;
+  }
+
+  /** 当天的预约，置顶展示 */
+  private todayList(): Appointment[] {
+    return this.filtered().filter((a: Appointment) => this.isToday(a.visitDate));
+  }
+
+  /** 其余记录：按来访日期倒序，最近要来的排前面，而不是按下单顺序沉底 */
+  private otherList(): Appointment[] {
+    return this.filtered()
+      .filter((a: Appointment) => !this.isToday(a.visitDate))
+      .sort((x: Appointment, y: Appointment) => (y.visitDate || '').localeCompare(x.visitDate || ''));
+  }
+
+  @Builder
+  private card(item: Appointment, pinned: boolean) {
+    Column({ space: 10 }) {
+      Row() {
+        Text(item.hostName || '未知受访人')
+          .fontSize(16).fontWeight(FontWeight.Bold).fontColor('#18181A')
+        Text(statusText(item.status, item.visitDate))
+          .fontSize(12)
+          .padding({ left: 10, right: 10, top: 3, bottom: 3 })
+          .borderRadius(12)
+          .backgroundColor(pinned ? Color.White : '#F1F3F5')
+          .fontColor(statusColor(item.status, item.visitDate))
+      }
+      .width('100%').justifyContent(FlexAlign.SpaceBetween)
+
+      // 行程状态跟踪：这条预约现在走到哪一步
+      StatusTracker({ status: item.status })
+
+      Text('来访时间：' + (item.visitDate || '') + ' ' + (item.visitTimeStart || '')
+        + ' - ' + (item.visitTimeEnd || ''))
+        .fontSize(13).fontColor('#5E5E66').width('100%')
+
+      // 门卫核销后，这里直接写出实际进校、离校时间
+      if (item.enterTime) {
+        Text('进校时间：' + this.fmt(item.enterTime))
+          .fontSize(13).fontColor('#007DFF').width('100%')
+        Text('离校时间：' + (item.exitTime ? this.fmt(item.exitTime) : '未离校'))
+          .fontSize(13).fontColor('#007DFF').width('100%')
+      }
+
+      Text('访问区域：' + (item.areaName || '-'))
+        .fontSize(13).fontColor('#5E5E66').width('100%')
+
+      Text('来访事由：' + (item.visitReason || '无'))
+        .fontSize(13).fontColor('#5E5E66').width('100%')
+
+      if (item.rejectReason) {
+        Text('拒绝理由：' + item.rejectReason)
+          .fontSize(13).fontColor('#D32F2F').width('100%')
+      }
+
+      Row() {
+        Text('查看详情 ›')
+          .fontSize(13).fontColor('#007DFF')
+          .onClick(() => this.openDetail(item.id || 0))
+        Blank()
+        Text('删除').fontSize(13).fontColor('#FF3B30')
+          .padding({ left: 8, right: 2, top: 2, bottom: 2 })
+          .onClick(() => this.confirmDelete(item))
+      }
+      .width('100%')
+
+      // 只有当天、还没核销的才给出示入口；日期过了就是过期，码也没意义
+      if (this.isToday(item.visitDate) && (item.status === 'APPROVED'
+        || item.status === 'INSIDE' || item.status === 'NO_SHOW')) {
+        Divider().color(pinned ? '#D6E9FF' : '#F1F3F5')
+        Button('出示通行码')
+          .width('100%').height(40).fontSize(14)
+          .backgroundColor('#007DFF')
+          .onClick(() => this.openCredential(item.id || 0))
+      }
+    }
+    .width('100%').padding(16)
+    .backgroundColor(pinned ? '#EAF4FF' : Color.White)
+    .borderRadius(16)
+    .alignItems(HorizontalAlign.Start)
+    // 置顶的当天卡片加左侧蓝色竖条，扫一眼就能看见
+    .border({
+      width: { left: pinned ? 4 : 0 },
+      color: { left: '#007DFF' }
+    })
+    .shadow({ radius: 6, color: '#0A000000', offsetX: 0, offsetY: 2 })
+  }
+
   /**
    * 通行码放到单独一页去展示。原来嵌在列表卡片里，列表每 10 秒自动重拉，
    * 一刷新页面就跳回顶部，访客看着就像「码只显示一次就没了」。
@@ -123,6 +215,25 @@ export struct VisitorAppointments {
 
   build() {
     Column() {
+      // 今日有预约的醒目提醒，固定在页面最上面；当天没有预约就不显示
+      if (this.todayList().length > 0) {
+        Row({ space: 10 }) {
+          SymbolGlyph($r('sys.symbol.bell_fill'))
+            .fontSize(26).fontColor(['#FF9500'])
+          Column({ space: 3 }) {
+            Text('今日有预约（' + this.todayList().length + ' 条）')
+              .fontSize(15).fontWeight(FontWeight.Bold).fontColor('#8A5A00')
+            Text('请按预约时间段到访并携带有效证件；到访后在「今日预约」卡片出示通行码给门卫核验，行程有变请提前取消，避免记为爽约。')
+              .fontSize(12).fontColor('#A06A1B')
+          }
+          .alignItems(HorizontalAlign.Start)
+          .layoutWeight(1)
+        }
+        .width('92%').padding(12)
+        .backgroundColor('#FFF6E5').borderRadius(12)
+        .alignItems(VerticalAlign.Top)
+      }
+
       Scroll() {
         Column({ space: 16 }) {
           // 查询：关键字 + 时间区间。不填就是全部记录
@@ -150,76 +261,39 @@ export struct VisitorAppointments {
             }
             .width('100%').padding(40)
           } else {
-            ForEach(this.filtered().slice(0, this.limit), (item: Appointment) => {
-              Column({ space: 10 }) {
-                Row() {
-                  Text(item.hostName || '未知受访人')
-                    .fontSize(16).fontWeight(FontWeight.Bold).fontColor('#18181A')
-                  Text(statusText(item.status, item.visitDate))
-                    .fontSize(12)
-                    .padding({ left: 10, right: 10, top: 3, bottom: 3 })
-                    .borderRadius(12).backgroundColor('#F1F3F5')
-                    .fontColor(statusColor(item.status, item.visitDate))
-                }
-                .width('100%').justifyContent(FlexAlign.SpaceBetween)
-
-                // 行程状态跟踪：这条预约现在走到哪一步
-                StatusTracker({ status: item.status })
-
-                Text('来访时间：' + (item.visitDate || '') + ' ' + (item.visitTimeStart || '')
-                  + ' - ' + (item.visitTimeEnd || ''))
-                  .fontSize(13).fontColor('#5E5E66').width('100%')
-
-                // 门卫核销后，这里直接写出实际进校、离校时间
-                if (item.enterTime) {
-                  Text('进校时间：' + this.fmt(item.enterTime))
-                    .fontSize(13).fontColor('#007DFF').width('100%')
-                  Text('离校时间：' + (item.exitTime ? this.fmt(item.exitTime) : '未离校'))
-                    .fontSize(13).fontColor('#007DFF').width('100%')
-                }
-
-                Text('访问区域：' + (item.areaName || '-'))
-                  .fontSize(13).fontColor('#5E5E66').width('100%')
-
-                Text('来访事由：' + (item.visitReason || '无'))
-                  .fontSize(13).fontColor('#5E5E66').width('100%')
-
-                if (item.rejectReason) {
-                  Text('拒绝理由：' + item.rejectReason)
-                    .fontSize(13).fontColor('#D32F2F').width('100%')
-                }
-
-                Row() {
-                  Text('查看详情 ›')
-                    .fontSize(13).fontColor('#007DFF')
-                    .onClick(() => this.openDetail(item.id || 0))
-                  Blank()
-                  Text('删除').fontSize(13).fontColor('#FF3B30')
-                    .padding({ left: 8, right: 2, top: 2, bottom: 2 })
-                    .onClick(() => this.confirmDelete(item))
-                }
-                .width('100%')
-
-                // 只有当天、还没核销的才给出示入口；日期过了就是过期，码也没意义
-                if (this.isToday(item.visitDate) && (item.status === 'APPROVED'
-                  || item.status === 'INSIDE' || item.status === 'NO_SHOW')) {
-                  Divider().color('#F1F3F5')
-                  Button('出示通行码')
-                    .width('100%').height(40).fontSize(14)
-                    .backgroundColor('#007DFF')
-                    .onClick(() => this.openCredential(item.id || 0))
-                }
+            // 今日预约置顶：不用再划到下面找当天的单子
+            if (this.todayList().length > 0) {
+              Row() {
+                Text('今日预约 · ' + this.todayLabel())
+                  .fontSize(15).fontWeight(FontWeight.Bold).fontColor('#18181A')
+                Blank()
+                Text(this.todayList().length + ' 条')
+                  .fontSize(13).fontColor('#007DFF')
               }
-              .width('100%').padding(16).backgroundColor(Color.White).borderRadius(16)
-              .alignItems(HorizontalAlign.Start)
-              .shadow({ radius: 6, color: '#0A000000', offsetX: 0, offsetY: 2 })
-            })
+              .width('100%')
 
-            if (this.filtered().length > this.limit) {
-              Button('加载更多（还有 ' + (this.filtered().length - this.limit) + ' 条）')
-                .width('100%').height(44).fontSize(14)
-                .backgroundColor(Color.White).fontColor('#007DFF')
-                .onClick(() => this.limit += 20)
+              ForEach(this.todayList(), (item: Appointment) => {
+                this.card(item, true)
+              })
+            }
+
+            if (this.otherList().length > 0) {
+              Text('其他记录')
+                .fontSize(15).fontWeight(FontWeight.Bold)
+                .fontColor(this.todayList().length > 0 ? '#8E8E93' : '#18181A')
+                .width('100%')
+                .margin({ top: this.todayList().length > 0 ? -4 : 0 })
+
+              ForEach(this.otherList().slice(0, this.limit), (item: Appointment) => {
+                this.card(item, false)
+              })
+
+              if (this.otherList().length > this.limit) {
+                Button('加载更多（还有 ' + (this.otherList().length - this.limit) + ' 条）')
+                  .width('100%').height(44).fontSize(14)
+                  .backgroundColor(Color.White).fontColor('#007DFF')
+                  .onClick(() => this.limit += 20)
+              }
             }
           }
         }

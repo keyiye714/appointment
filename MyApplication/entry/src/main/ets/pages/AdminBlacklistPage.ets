@@ -12,6 +12,20 @@ import { PageHeader } from './PageHeader';
 struct AdminBlacklistPage {
   @State items: BlacklistItem[] = [];
   @State loading: boolean = true;
+  /** 查询关键字：手机号 / 身份证号 / 原因 / 操作人，模糊匹配 */
+  @State keyword: string = '';
+
+  private filtered(): BlacklistItem[] {
+    const k = this.keyword.trim();
+    if (!k) {
+      return this.items;
+    }
+    return this.items.filter((item: BlacklistItem) =>
+      (item.phone || '').includes(k)
+      || (item.idCard || '').includes(k)
+      || (item.reason || '').includes(k)
+      || (item.createdBy || '').includes(k));
+  }
 
   @State adding: boolean = false;
   @State idCard: string = '';
@@ -122,6 +136,13 @@ struct AdminBlacklistPage {
           }
           .width('100%')
 
+          TextInput({
+            placeholder: '搜索手机号 / 身份证号 / 原因 / 操作人',
+            text: this.keyword
+          })
+            .onChange((v: string) => this.keyword = v)
+            .backgroundColor('#F7F7F7').borderRadius(12)
+
           if (this.loading) {
             Text('加载中...').fontSize(14).fontColor('#8E8E93').padding(30)
           } else if (this.items.length === 0) {
@@ -131,8 +152,14 @@ struct AdminBlacklistPage {
               Text('没有访客被限制入校').fontSize(12).fontColor('#C7C7CC')
             }
             .width('100%').padding(40)
+          } else if (this.filtered().length === 0) {
+            Column({ space: 12 }) {
+              SymbolGlyph($r('sys.symbol.doc_text')).fontSize(44).fontColor(['#D1D1D6'])
+              Text('没有匹配的记录').fontColor('#8E8E93')
+            }
+            .width('100%').padding(40)
           } else {
-            ForEach(this.items, (item: BlacklistItem) => {
+            ForEach(this.filtered(), (item: BlacklistItem) => {
               Column({ space: 8 }) {
                 Row() {
                   Text(item.phone ? item.phone : item.idCard)

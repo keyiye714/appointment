@@ -56,6 +56,13 @@ struct CredentialPage {
     }, 1000);
   }
 
+  /** 倒计时带分钟显示，不然走到 59 秒时看着像「60 秒一轮」 */
+  private leftText(): string {
+    const m = Math.floor(this.left / 60);
+    const s = this.left % 60;
+    return m > 0 ? m + ' 分 ' + s + ' 秒' : s + ' 秒';
+  }
+
   /**
    * 换下一个时间片的码。换码失败绝不能把已有的码和二维码清掉——
    * 访客还没核销，页面一空就等于「进不去了」。
@@ -108,7 +115,7 @@ struct CredentialPage {
             .fontSize(64).fontWeight(FontWeight.Bold)
             .fontColor('#007DFF').letterSpacing(8)
           Text(this.retrying ? '连不上服务器，正在重试…'
-            : (this.left > 0 ? this.left + ' 秒后自动刷新' : '正在换码…'))
+            : (this.left > 0 ? this.leftText() + '后自动换码' : '正在换码…'))
             .fontSize(14).fontColor('#8E8E93')
           if (this.qr) {
             Image(this.qr).width(260).height(260).margin({ top: 10 })

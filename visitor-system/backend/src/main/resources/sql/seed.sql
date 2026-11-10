@@ -34,8 +34,17 @@ INSERT IGNORE INTO personnel_roster (code, name, type, building, room, registere
   ('2302210604', '赵小芳', 'STUDENT', 'C栋',       '225', 0),
   ('2302210605', '陈小刚', 'STUDENT', 'D栋',       '566', 0),
   ('2302210606', '周小雨', 'STUDENT', 'B栋',       '522', 0),
+  ('2302210607', '刘洋',   'STUDENT', 'E栋',       '410', 0),
+  ('2302210608', '孙悦',   'STUDENT', 'E栋',       '411', 0),
+  ('2302210609', '吴斌',   'STUDENT', 'F栋',       '118', 0),
+  ('2302210610', '郑洁',   'STUDENT', 'F栋',       '119', 0),
+  ('2302210611', '冯磊',   'STUDENT', 'A栋',       '520', 0),
+  ('2302210612', '许婷',   'STUDENT', 'C栋',       '318', 0),
   ('T2019001',   '王老师', 'STAFF',   '行政楼',    '201', 0),
-  ('T2020005',   '李老师', 'STAFF',   '1号教学楼', '305', 0);
+  ('T2020005',   '李老师', 'STAFF',   '1号教学楼', '305', 0),
+  ('T2021012',   '张老师', 'STAFF',   '2号教学楼', '108', 0),
+  ('T2022015',   '刘老师', 'STAFF',   '实验楼',    '402', 0),
+  ('T2023018',   '陈老师', 'STAFF',   '行政楼',    '315', 0);
 
 -- ---------------------------------------------------------------
 -- 初始账号，密码统一为 123456（BCrypt 加密存储）
@@ -61,8 +70,17 @@ INSERT IGNORE INTO users (username, password, real_name, phone, role, status, bu
   ('2302210604', '$2a$10$GpEsbfkUbpCAtrUsrv/pd..b6NpIgH02STMegIJI5y8pnw.vnvax6', '赵小芳', '13700000014', 'HOST', 'ACTIVE', 'C栋',       '225'),
   ('2302210605', '$2a$10$GpEsbfkUbpCAtrUsrv/pd..b6NpIgH02STMegIJI5y8pnw.vnvax6', '陈小刚', '13700000015', 'HOST', 'ACTIVE', 'D栋',       '566'),
   ('2302210606', '$2a$10$GpEsbfkUbpCAtrUsrv/pd..b6NpIgH02STMegIJI5y8pnw.vnvax6', '周小雨', '13700000016', 'HOST', 'ACTIVE', 'B栋',       '522'),
+  ('2302210607', '$2a$10$GpEsbfkUbpCAtrUsrv/pd..b6NpIgH02STMegIJI5y8pnw.vnvax6', '刘洋',   '13700000019', 'HOST', 'ACTIVE', 'E栋',       '410'),
+  ('2302210608', '$2a$10$GpEsbfkUbpCAtrUsrv/pd..b6NpIgH02STMegIJI5y8pnw.vnvax6', '孙悦',   '13700000020', 'HOST', 'ACTIVE', 'E栋',       '411'),
+  ('2302210609', '$2a$10$GpEsbfkUbpCAtrUsrv/pd..b6NpIgH02STMegIJI5y8pnw.vnvax6', '吴斌',   '13700000021', 'HOST', 'ACTIVE', 'F栋',       '118'),
+  ('2302210610', '$2a$10$GpEsbfkUbpCAtrUsrv/pd..b6NpIgH02STMegIJI5y8pnw.vnvax6', '郑洁',   '13700000022', 'HOST', 'ACTIVE', 'F栋',       '119'),
+  ('2302210611', '$2a$10$GpEsbfkUbpCAtrUsrv/pd..b6NpIgH02STMegIJI5y8pnw.vnvax6', '冯磊',   '13700000023', 'HOST', 'ACTIVE', 'A栋',       '520'),
+  ('2302210612', '$2a$10$GpEsbfkUbpCAtrUsrv/pd..b6NpIgH02STMegIJI5y8pnw.vnvax6', '许婷',   '13700000024', 'HOST', 'ACTIVE', 'C栋',       '318'),
   ('T2019001',   '$2a$10$GpEsbfkUbpCAtrUsrv/pd..b6NpIgH02STMegIJI5y8pnw.vnvax6', '王老师', '13700000017', 'HOST', 'ACTIVE', '行政楼',    '201'),
-  ('T2020005',   '$2a$10$GpEsbfkUbpCAtrUsrv/pd..b6NpIgH02STMegIJI5y8pnw.vnvax6', '李老师', '13700000018', 'HOST', 'ACTIVE', '1号教学楼', '305');
+  ('T2020005',   '$2a$10$GpEsbfkUbpCAtrUsrv/pd..b6NpIgH02STMegIJI5y8pnw.vnvax6', '李老师', '13700000018', 'HOST', 'ACTIVE', '1号教学楼', '305'),
+  ('T2021012',   '$2a$10$GpEsbfkUbpCAtrUsrv/pd..b6NpIgH02STMegIJI5y8pnw.vnvax6', '张老师', '13700000025', 'HOST', 'ACTIVE', '2号教学楼', '108'),
+  ('T2022015',   '$2a$10$GpEsbfkUbpCAtrUsrv/pd..b6NpIgH02STMegIJI5y8pnw.vnvax6', '刘老师', '13700000026', 'HOST', 'ACTIVE', '实验楼',    '402'),
+  ('T2023018',   '$2a$10$GpEsbfkUbpCAtrUsrv/pd..b6NpIgH02STMegIJI5y8pnw.vnvax6', '陈老师', '13700000027', 'HOST', 'ACTIVE', '行政楼',    '315');
 
 -- 名册回填：凡是已经建了同名账号的，标成已注册并记下账号名。
 -- 访客端就是靠 personnel_roster.username 把预约投递到人的。
@@ -115,3 +133,11 @@ INSERT IGNORE INTO exception_tickets (id, appointment_id, type, description, rep
 -- 预约时间设置演示：每周六暂停预约（管理员可在「工作台-预约设置」修改）
 INSERT IGNORE INTO booking_rules (id, closed_weekdays, closed_dates, updated_by, updated_at) VALUES
   (1, '6', '', 'admin', NOW());
+
+-- 黑名单演示数据（固定主键，重复启动不会插重）。
+-- 手机号故意用不存在的号段，避免误伤真实测试账号；
+-- 需要演示「拉黑某个真实访客」，走工单处理页的「拉入黑名单」。
+INSERT IGNORE INTO blacklist (id, id_card, phone, reason, created_by, created_at) VALUES
+  (9001, NULL, '13900011111', '多次爽约且拒不配合门岗登记', 'admin', NOW() - INTERVAL 7 DAY),
+  (9002, '522101199902020022', NULL, '冒用他人身份申请预约', 'admin', NOW() - INTERVAL 5 DAY),
+  (9003, NULL, '13900033333', '推销人员多次伪造事由入校', 'admin', NOW() - INTERVAL 2 DAY);

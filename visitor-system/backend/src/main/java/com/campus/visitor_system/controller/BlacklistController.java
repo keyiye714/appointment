@@ -96,6 +96,22 @@ public class BlacklistController {
         return response;
     }
 
+    /**
+     * 访客自查：本账号（按登录手机号）是否被拉黑，命中时带上原因。
+     * 访客首页拿它画醒目的「账号异常」横幅，别等提交被拒才知道。
+     */
+    @GetMapping("/my-status")
+    @RequireRole("VISITOR")
+    public Map<String, Object> myStatus(HttpServletRequest request) {
+        Map<String, Object> response = new HashMap<>();
+        String phone = me(request).getPhone();
+        Blacklist hit = isBlank(phone) ? null
+                : blacklistRepository.findByPhone(phone).orElse(null);
+        response.put("blocked", hit != null);
+        response.put("reason", hit == null || isBlank(hit.getReason()) ? "" : hit.getReason());
+        return response;
+    }
+
     private User me(HttpServletRequest request) {
         return (User) request.getAttribute("currentUser");
     }

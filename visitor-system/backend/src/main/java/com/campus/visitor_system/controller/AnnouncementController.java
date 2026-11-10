@@ -12,10 +12,16 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
 
 /** 校园公告：管理员发帖子（可带一张图），所有角色在首页和详情页看到 */
 @RestController
@@ -94,11 +100,90 @@ public class AnnouncementController {
         }
     }
 
+    /**
+     * 项目文件夹里的候选配图。模拟器 App 看不到电脑文件系统，
+     * 就由后端代读本机文件夹——把图片丢进这个目录，App 里直接选。
+     */
+    private static final Path LOCAL_IMAGE_DIR =
+            Paths.get("D:", "appointment", "announcement_images");
+    private static final Set<String> IMAGE_SUFFIXES = Set.of(".jpg", ".jpeg", ".png", ".webp");
+
+    /** 列出项目文件夹里可用的图片文件名 */
+    @GetMapping("/local-images")
+    @RequireRole("ADMIN")
+    public Map<String, Object> localImages() {
+        Map<String, Object> response = new HashMap<>();
+        try {
+            if (!Files.isDirectory(LOCAL_IMAGE_DIR)) {
+                Files.createDirectories(LOCAL_IMAGE_DIR);
+            }
+            List<String> names;
+            try (Stream<Path> files = Files.list(LOCAL_IMAGE_DIR)) {
+                names = files
+                        .filter(Files::isRegularFile)
+                        .map(p -> p.getFileName().toString())
+                        .filter(n -> {
+                            int dot = n.lastIndexOf('.');
+                            return dot >= 0 && IMAGE_SUFFIXES.contains(n.substring(dot).toLowerCase());
+                        })
+                        .sorted()
+                        .toList();
+            }
+            response.put("status", "success");
+            response.put("images", names);
+            response.put("dir", LOCAL_IMAGE_DIR.toString());
+            return response;
+        } catch (IOException e) {
+            response.put("status", "fail");
+            response.put("message", "读取项目文件夹失败：" + e.getMessage());
+            return response;
+        }
+    }
+
+    /** 把项目文件夹里选中的图片导入成公告配图，返回 imageId */
+    @PostMapping("/local-images/import")
+    @RequireRole("ADMIN")
+    public Map<String, Object> importLocalImage(@RequestBody Map<String, String> body) {
+        Map<String, Object> response = new HashMap<>();
+        String name = body.get("name");
+        if (name == null || name.isBlank()
+                || name.contains("/") || name.contains("\\") || name.contains("..")) {
+            response.put("status", "fail");
+            response.put("message", "文件名不合法");
+            return response;
+        }
+        Path file = LOCAL_IMAGE_DIR.resolve(name).normalize();
+        if (!file.startsWith(LOCAL_IMAGE_DIR) || !Files.isRegularFile(file)) {
+            response.put("status", "fail");
+            response.put("message", "图片不存在");
+            return response;
+        }
+        int dot = name.lastIndexOf('.');
+        String type = dot < 0 ? "image/jpeg"
+                : switch (name.substring(dot).toLowerCase()) {
+                    case ".png" -> "image/png";
+                    case ".webp" -> "image/webp";
+                    default -> "image/jpeg";
+                };
+        try {
+            AnnouncementImage img = new AnnouncementImage();
+            img.setContentType(type);
+            img.setData(Files.readAllBytes(file));
+            imageRepository.save(img);
+            response.put("status", "success");
+            response.put("id", img.getId());
+            return response;
+        } catch (IOException e) {
+            response.put("status", "fail");
+            response.put("message", "读取图片失败：" + e.getMessage());
+            return response;
+        }
+    }
+
     /** 配图二进制。客户端带 token 下载后转 data URL 再交给 Image 组件 */
     @GetMapping("/image/{id}")
     @RequireRole({})
-    public ResponseEntity<byte[]> image(@PathVariable Long id) {
-        AnnouncementImage img = imageRepository.findById(id).orElse(null);
+    public ResponseEntity<byte[]> image(@PathVariable Long id) {        AnnouncementImage img = imageRepository.findById(id).orElse(null);
         if (img == null || img.getData() == null) {
             return ResponseEntity.notFound().build();
         }

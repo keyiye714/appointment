@@ -16,6 +16,9 @@ struct AdminApprovalPage {
   @State pendingList: Appointment[] = [];
   /** 最近处理过的 5 条，审批完页面不至于全空 */
   @State processed: Appointment[] = [];
+  /** 查看全部审批：展开后列出管理员批过的所有单子 */
+  @State showAllProcessed: boolean = false;
+  @State processedAll: Appointment[] = [];
   @State rejectingId: number = 0;
   @State rejectReason: string = '';
 
@@ -129,12 +132,30 @@ struct AdminApprovalPage {
     await this.load();
   }
 
+  /** 展开/收起全部审批记录，首次展开时拉全量（只留管理员批过的：通过 / 驳回） */
+  private async toggleAllProcessed(): Promise<void> {
+    this.showAllProcessed = !this.showAllProcessed;
+    if (this.showAllProcessed && this.processedAll.length === 0) {
+      const res = await NetworkService.getAllAppointments('');
+      const list: Appointment[] = res.ok && res.data ? res.data : [];
+      this.processedAll = list.filter((a: Appointment) =>
+        a.status === 'APPROVED' || a.status === 'REJECTED_ADMIN');
+    }
+  }
+
   build() {
     Column() {
       PageHeader({ title: '预约审批' })
 
       Scroll() {
         Column({ space: 16 }) {
+          // 这里只放待审批的单子，历史审批在下面「最近审批记录」里看全部
+          Row() {
+            Text('待审批（' + this.pendingList.length + '）')
+              .fontSize(15).fontWeight(FontWeight.Bold).fontColor('#18181A')
+          }
+          .width('100%')
+
           if (this.hitReasons.length > 0) {
             Column({ space: 6 }) {
               Row({ space: 8 }) {
@@ -273,12 +294,48 @@ struct AdminApprovalPage {
             }, (item: Appointment) => (item.id || 0).toString())
           }
 
-          // ---------- 最近处理记录：审批完不至于只剩一个空态 ----------
-          Text('最近处理记录')
-            .fontSize(16).fontWeight(FontWeight.Bold).fontColor('#18181A')
-            .width('100%')
+          // ---------- 最近审批记录：审批完不至于只剩一个空态 ----------
+          Row() {
+            Text(this.showAllProcessed
+              ? '全部审批记录（' + this.processedAll.length + '）'
+              : '最近预约审批')
+              .fontSize(16).fontWeight(FontWeight.Bold).fontColor('#18181A')
+              .layoutWeight(1)
+            Text(this.showAllProcessed ? '收起，返回待审批 ‹' : '查看全部审批 ›')
+              .fontSize(13).fontColor('#007DFF')
+              .onClick(() => this.toggleAllProcessed())
+          }
+          .width('100%')
 
-          if (this.processed.length === 0) {
+          if (this.showAllProcessed) {
+            if (this.processedAll.length === 0) {
+              Text('还没有审批记录').fontSize(13).fontColor('#8E8E93')
+                .padding(16).backgroundColor(Color.White).borderRadius(16)
+            } else {
+              Column({ space: 1 }) {
+                ForEach(this.processedAll, (item: Appointment) => {
+                  Row({ space: 10 }) {
+                    Column({ space: 4 }) {
+                      Text(item.visitorName || '未知访客')
+                        .fontSize(15).fontWeight(FontWeight.Medium).fontColor('#18181A')
+                      Text((item.visitDate || '') + ' ' + (item.visitTimeStart || '')
+                        + '　受访人 ' + (item.hostName || '-'))
+                        .fontSize(12).fontColor('#8E8E93')
+                    }
+                    .layoutWeight(1).alignItems(HorizontalAlign.Start)
+
+                    Text(statusText(item.status, item.visitDate))
+                      .fontSize(12).fontColor(statusColor(item.status, item.visitDate))
+                    Text('详情 ›').fontSize(12).fontColor('#007DFF')
+                      .onClick(() => this.openDetail(item.id || 0))
+                  }
+                  .width('100%').padding(14).backgroundColor(Color.White)
+                }, (item: Appointment) => (item.id || 0).toString() + (item.status || ''))
+              }
+              .width('100%').borderRadius(16).clip(true)
+              .backgroundColor(Color.White)
+            }
+          } else if (this.processed.length === 0) {
             Text('处理过的预约会留在这里，完整列表见「全部预约」')
               .fontSize(13).fontColor('#8E8E93').width('100%')
               .padding(16).backgroundColor(Color.White).borderRadius(16)

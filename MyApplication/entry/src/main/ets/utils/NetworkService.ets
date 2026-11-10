@@ -165,6 +165,12 @@ export interface BlacklistCheck {
   reason: string;
 }
 
+/** 访客自查自己有没有被拉黑：blocked=true 时 reason 是拉黑原因 */
+export interface MyBlacklistStatus {
+  blocked: boolean;
+  reason: string;
+}
+
 export interface UserItem {
   id: number;
   username: string;
@@ -522,10 +528,14 @@ export class NetworkService {
     return NetworkService.get<GateOverview>('/api/gate/overview');
   }
 
-  static reportGateException(description: string, code?: string): Promise<ApiResult<Record<string, string>>> {
+  static reportGateException(description: string, code?: string, appointmentId?: number):
+    Promise<ApiResult<Record<string, string>>> {
     const body: Record<string, string> = { 'description': description };
-    // 输入框里还留着通行码就一起带上，后端据此关联到具体预约
-    if (code) {
+    // 三个关联来源按优先级：明确选了访客 > 留着的通行码 > 不关联。
+    // 有预约 id 管理员才能一键拉黑/警告
+    if (appointmentId && appointmentId > 0) {
+      body['appointmentId'] = appointmentId.toString();
+    } else if (code) {
       body['code'] = code;
     }
     return NetworkService.post<Record<string, string>>('/api/gate/exception', body);
@@ -640,6 +650,11 @@ export class NetworkService {
 
   // ==================== 消息 ====================
 
+  /** 访客自查拉黑状态：访客首页画「账号异常」横幅用 */
+  static getMyBlacklistStatus(): Promise<ApiResult<MyBlacklistStatus>> {
+    return NetworkService.get<MyBlacklistStatus>('/api/blacklist/my-status');
+  }
+
   static getNotifications(): Promise<ApiResult<AppNotification[]>> {
     return NetworkService.get<AppNotification[]>('/api/notifications');
   }
@@ -687,6 +702,19 @@ export class NetworkService {
   static uploadAnnouncementImage(dataBase64: string, contentType: string): Promise<ApiResult<Record<string, string>>> {
     const body: Record<string, string> = { 'data': dataBase64, 'contentType': contentType };
     return NetworkService.post<Record<string, string>>('/api/announcements/upload', body);
+  }
+
+  /**
+   * 项目文件夹里的候选配图（后端读电脑上的 D:\appointment\announcement_images）。
+   * 模拟器看不到电脑文件系统，这条是「从电脑选图」的桥。
+   */
+  static getLocalImages(): Promise<ApiResult<Record<string, Object>>> {
+    return NetworkService.get<Record<string, Object>>('/api/announcements/local-images');
+  }
+
+  static importLocalImage(name: string): Promise<ApiResult<Record<string, string>>> {
+    const body: Record<string, string> = { 'name': name };
+    return NetworkService.post<Record<string, string>>('/api/announcements/local-images/import', body);
   }
 
   /** 配图转成 data URL。Image 组件带不了 Authorization 头，只能自己下 */
