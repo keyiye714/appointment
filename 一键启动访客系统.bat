@@ -1,32 +1,88 @@
 @echo off
+setlocal
 chcp 936 >nul
-title æ ¡å›­è®¿å®¢ç³»ç»Ÿ - ä¸€é”®å¯åŠ?echo ============================================
-echo   æ ¡å›­è®¿å®¢ç³»ç»Ÿ ä¸€é”®å¯åŠ¨ï¼ˆApp é…å¥—åŽç«¯ï¼?echo ============================================
-echo.
+title Ð£Ô°·Ã¿ÍÏµÍ³ - Ò»¼üÆô¶¯
+set "DBPASS=123456"
+rem Ö»ÓÐÒ»´¦¿ÉÄÜÒª¸Ä£ºÉÏÃæ DBPASS£¨MySQL root ÃÜÂë£©¡£ÆäÓàÈ«×Ô¶¯Ì½²â¡£
 
-echo [1/3] æ£€æŸ?MySQL80 æœåŠ¡...
+rem ---------- ÕÒ java£¨JDK 17+£© ----------
+set "JAVA="
+for %%P in (
+    "D:\sofeware\maven_ HBuilderX\zulu23.30.13-ca-jdk23.0.1-win_x64\bin\java.exe"
+    "C:\Program Files\Java\jdk-17\bin\java.exe"
+    "C:\Program Files\Java\jdk-21\bin\java.exe"
+    "C:\Program Files\Eclipse Adoptium\jdk-17\bin\java.exe"
+    "C:\Program Files\Eclipse Adoptium\jdk-21\bin\java.exe"
+) do if exist %%P set "JAVA=%%~P"
+if not defined JAVA (where java >nul 2>&1 && set "JAVA=java")
+if not defined JAVA (
+    echo [´íÎó] Ã»ÕÒµ½ JDK 17+£¬Çë°²×°ºóÖØÊÔ
+    pause
+    exit /b 1
+)
+
+rem ---------- ÕÒ mysql ¿Í»§¶Ë ----------
+set "MYSQL="
+for %%P in (
+    "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe"
+    "C:\Program Files\MySQL\MySQL Server 8.1\bin\mysql.exe"
+    "C:\Program Files\MySQL\MySQL Server 8.4\bin\mysql.exe"
+    "C:\Users\45715\mysql-8.0.46-winx64\bin\mysql.exe"
+) do if exist %%P set "MYSQL=%%~P"
+if not defined MYSQL (where mysql >nul 2>&1 && set "MYSQL=mysql")
+if not defined MYSQL (
+    echo [´íÎó] Ã»ÕÒµ½ mysql.exe£¬Çë°²×° MySQL ºóÖØÊÔ
+    pause
+    exit /b 1
+)
+
+echo [1/4] ¼ì²é MySQL80 ·þÎñ...
 sc query MySQL80 | findstr "RUNNING" >nul
 if errorlevel 1 (
-    echo       MySQL æœªè¿è¡Œï¼Œæ­£åœ¨è¯·æ±‚ç®¡ç†å‘˜æƒé™å¯åŠ?..
+    echo       MySQL Î´ÔËÐÐ£¬ÕýÔÚÇëÇó¹ÜÀíÔ±È¨ÏÞÆô¶¯...
     powershell -NoProfile -Command "Start-Process net -ArgumentList 'start','MySQL80' -Verb RunAs -Wait"
     timeout /t 3 /nobreak >nul
 )
 sc query MySQL80 | findstr "RUNNING" >nul
 if errorlevel 1 (
-    echo [é”™è¯¯] MySQL80 å¯åŠ¨å¤±è´¥ï¼Œè¯·å³é”®æœ¬è„šæœ?ä»¥ç®¡ç†å‘˜èº«ä»½è¿è¡Œ"åŽé‡è¯?    pause
+    echo [´íÎó] MySQL80 Æô¶¯Ê§°Ü£¬ÇëÊÖ¶¯Æô¶¯ MySQL ·þÎñ
+    pause
     exit /b 1
 )
-echo       MySQL80 å·²è¿è¡?
-echo [2/3] å¯åŠ¨åŽç«¯æœåŠ¡ï¼ˆç«¯å?8080ï¼?..
+echo       MySQL ÒÑÔËÐÐ
+
+echo [2/4] ¼ì²éÊý¾Ý¿â...
+"%MYSQL%" -uroot -p%DBPASS% -e "USE campus_visitor" >nul 2>&1
+if errorlevel 1 (
+    echo       Ê×´ÎÔËÐÐ£¬ÕýÔÚµ¼ÈëÈ«²¿ÑÝÊ¾Êý¾Ý£¨Ô¼ 10 Ãë£©...
+    "%MYSQL%" -uroot -p%DBPASS% < "%~dp0campus_visitor_backup.sql"
+    if errorlevel 1 (
+        echo [´íÎó] Êý¾Ýµ¼ÈëÊ§°Ü£¬Çë¼ì²é MySQL ÃÜÂëÊÇ·ñÎª 123456£¨¿É¸Ä±¾½Å±¾µÚ 4 ÐÐ£©
+        pause
+        exit /b 1
+    )
+    echo       Êý¾Ýµ¼ÈëÍê³É
+) else (
+    echo       Êý¾Ý¿âÒÑ´æÔÚ
+)
+
+set "JAR=%~dp0dist\visitor-system.jar"
+if not exist "%JAR%" set "JAR=%~dp0visitor-system\backend\target\visitor-system-0.0.1-SNAPSHOT.jar"
+
+echo [3/4] Æô¶¯ºó¶Ë£¨¶Ë¿Ú 8080£©...
 netstat -ano | findstr ":8080" | findstr "LISTENING" >nul
 if errorlevel 1 (
-    cd /d "D:\fangke\appointment\visitor-system\backend"
-    start "visitor-backend" /min cmd /c "java -jar target\visitor-system-0.0.1-SNAPSHOT.jar --server.port=8080 > logs\backend-run.log 2>&1"
-    echo       åŽç«¯å¯åŠ¨ä¸?..
+    if not exist "%~dp0visitor-system\backend\logs" mkdir "%~dp0visitor-system\backend\logs"
+    set DB_USERNAME=root
+    set DB_PASSWORD=%DBPASS%
+    set JWT_SECRET=campusVisitorSecretKey2026CampusVisitorSecretKey2026
+    start "visitor-backend" /min cmd /c ""%JAVA%" -jar "%JAR%" > "%~dp0visitor-system\backend\logs\backend-run.log" 2>&1"
+    echo       ºó¶ËÆô¶¯ÖÐ...
 ) else (
-    echo       åŽç«¯å·²åœ¨è¿è¡Œï¼Œè·³è¿‡å¯åŠ?)
+    echo       ºó¶ËÒÑÔÚÔËÐÐ£¬Ìø¹ý
+)
 
-echo [3/3] ç­‰å¾…åŽç«¯å°±ç»ª...
+echo [4/4] µÈ´ýºó¶Ë¾ÍÐ÷...
 set /a cnt=0
 :wait
 timeout /t 2 /nobreak >nul
@@ -34,14 +90,20 @@ curl -s -o nul http://127.0.0.1:8080/api/announcements
 if errorlevel 1 (
     set /a cnt+=1
     if %cnt% lss 30 goto wait
-    echo [é”™è¯¯] åŽç«¯ 60 ç§’å†…æœªå°±ç»ªï¼Œè¯·æŸ¥çœ?logs\backend-run.log
+    echo [´íÎó] ºó¶Ë 60 ÃëÄÚÎ´¾ÍÐ÷£¬Çë²é¿´ visitor-system\backend\logs\backend-run.log
     pause
     exit /b 1
 )
+
 echo.
-echo ============================================
-echo   å¯åŠ¨æˆåŠŸï¼?echo   æ¨¡æ‹Ÿå™?App ç›´æŽ¥ç™»å½•å³å¯ï¼ˆæœåŠ¡å™¨åœ°å€ 10.0.2.2:8080 å·²å†…ç½®ï¼‰
-echo   è´¦å·ï¼šadmin / visitor1 / 2302210601 / guard_east
-echo   å¯†ç ï¼?23456
-echo ============================================
+echo ============================================================
+echo   Ð£Ô°·Ã¿ÍÏµÍ³ÒÑ¾ÍÐ÷£¡
+echo   ÑÝÊ¾ÕËºÅ£¨ÃÜÂë¶¼ÊÇ 123456£©£º
+echo     ¹ÜÀíÔ±  admin
+echo     ÃÅÎÀ    guard_east / guard_west
+echo     ·Ã¿Í    visitor1
+echo     ÊÜ·ÃÈË  2302210601£¨ÕÅÈý£©µÈÑ§ºÅ
+echo.
+echo   ¿Í»§¶Ë£ºÏÈÔÚ DevEco ÀïÆô¶¯Ä£ÄâÆ÷£¬ÔÙË«»÷ °²×°App.bat
+echo ============================================================
 pause
