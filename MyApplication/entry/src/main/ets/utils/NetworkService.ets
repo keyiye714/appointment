@@ -705,7 +705,8 @@ export class NetworkService {
   }
 
   /**
-   * 项目文件夹里的候选配图（后端读电脑上的 D:\appointment\announcement_images）。
+   * 项目文件夹里的候选配图（具体目录由后端接口的 dir 字段返回，
+   * 默认是项目根目录下的 announcement_images，后端自动向上探测，不写死盘符）。
    * 模拟器看不到电脑文件系统，这条是「从电脑选图」的桥。
    */
   static getLocalImages(): Promise<ApiResult<Record<string, Object>>> {

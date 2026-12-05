@@ -1,4 +1,4 @@
-server:
+﻿server:
   port: 8080
 
 spring:
@@ -6,8 +6,8 @@ spring:
     name: visitor-system
   datasource:
     url: jdbc:mysql://localhost:3306/campus_visitor?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8&allowPublicKeyRetrieval=true
-    username: root
-    password: 123456
+    username: ${DB_USERNAME:visitor_app}
+    password: ${DB_PASSWORD}
   jpa:
     hibernate:
       ddl-auto: update
@@ -16,10 +16,13 @@ spring:
     defer-datasource-initialization: true
   sql:
     init:
-      # always + seed.sql 里的 INSERT IGNORE，反复启动也不会插重复
+      # always + 脚本里的 INSERT IGNORE，反复启动也不会插重复
+      # seed.sql      基础数据：区域、名册、账号、公告、演示预约
+      # seed_demo.sql 补充数据：保证每个账号登录后都有数据可看（待确认/今日访客/工单/消息/日志）
+      # seed_user.sql 实机数据快照（INSERT IGNORE，最后跑）：公告、配图、预约等现状数据
       mode: always
-      data-locations: classpath:sql/seed.sql
+      data-locations: classpath:sql/seed.sql, classpath:sql/seed_demo.sql, classpath:sql/seed_user.sql
 
 # JWT 配置
 jwt:
-  secret: campusVisitorSecretKey2026CampusVisitorSecretKey2026
+  secret: ${JWT_SECRET}

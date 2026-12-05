@@ -6,6 +6,9 @@ MyApplication/.hvigor/
 MyApplication/.idea/
 MyApplication/.cxx/
 MyApplication/.preview/
+MyApplication/.hvigor_home/
+MyApplication/.npm-cache/
+MyApplication/.shots/
 MyApplication/local.properties
 MyApplication/.clangd
 MyApplication/.clang-format
@@ -25,6 +28,15 @@ e2e_result.txt
 
 # ==================== 通用 ====================
 *.log
+**/logs/
+backup/
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
 .DS_Store
 Thumbs.db
 

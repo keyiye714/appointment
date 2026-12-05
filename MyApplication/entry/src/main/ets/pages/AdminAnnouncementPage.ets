@@ -28,6 +28,8 @@ struct AdminAnnouncementPage {
   /** 项目文件夹候选图列表与展开状态 */
   @State localImages: string[] = [];
   @State showLocalImages: boolean = false;
+  /** 后端实际读取的配图目录，由 /local-images 返回，不在前端写死 */
+  @State localDir: string = '';
 
   async aboutToAppear() {
     await this.load();
@@ -160,9 +162,11 @@ struct AdminAnnouncementPage {
         return;
       }
       const names = res.data['images'] as Array<string>;
+      const dirText = (res.data['dir'] as string) || '项目根目录下的 announcement_images 文件夹';
+      this.localDir = dirText;
       if (!names || names.length === 0) {
         this.getUIContext().showAlertDialog({
-          message: '文件夹是空的。把图片放到电脑的 D:\\appointment\\announcement_images 里再试。'
+          message: '文件夹是空的。把图片放到：' + dirText + ' 再试。'
         });
         return;
       }
@@ -311,7 +315,7 @@ struct AdminAnnouncementPage {
                       .backgroundColor(Color.White).borderRadius(10)
                       .onClick(() => this.useLocalImage(n))
                     }, (n: string) => n)
-                    Text('往电脑的 D:\\appointment\\announcement_images 里加图，这里就会显示')
+                    Text('往电脑的 ' + (this.localDir || 'announcement_images') + ' 里加图，这里就会显示')
                       .fontSize(11).fontColor('#C7C7CC').width('100%')
                   }
                   .width('100%').padding(12).backgroundColor('#F7F7F7').borderRadius(12)

@@ -8,6 +8,7 @@ import com.campus.visitor_system.repository.AnnouncementImageRepository;
 import com.campus.visitor_system.repository.AnnouncementRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -103,22 +104,57 @@ public class AnnouncementController {
     /**
      * 项目文件夹里的候选配图。模拟器 App 看不到电脑文件系统，
      * 就由后端代读本机文件夹——把图片丢进这个目录，App 里直接选。
+     * <p>
+     * 路径不写死（原来写的是 D:\appointment\...，换电脑/换目录就废了）：
+     * 先看启动参数 app.announcement-images-dir，没给就按下面的顺序向上找
+     * 已经存在的 announcement_images 目录，找不到再退回到「工作目录/../../」新建。
+     * 这样项目整体换盘、换父目录都不用改代码。
      */
-    private static final Path LOCAL_IMAGE_DIR =
-            Paths.get("D:", "appointment", "announcement_images");
+    @Value("${app.announcement-images-dir:}")
+    private String imageDirConfig;
+
+    private static final String IMAGE_DIR_NAME = "announcement_images";
     private static final Set<String> IMAGE_SUFFIXES = Set.of(".jpg", ".jpeg", ".png", ".webp");
+
+    /** 解析出配图目录的绝对路径 */
+    private Path localImageDir() {
+        // 1) 显式配置优先
+        if (imageDirConfig != null && !imageDirConfig.isBlank()) {
+            Path p = Paths.get(imageDirConfig.trim());
+            if (!p.isAbsolute()) {
+                p = Paths.get(System.getProperty("user.dir")).resolve(p);
+            }
+            return p.normalize().toAbsolutePath();
+        }
+        // 2) 从工作目录逐级向上找现成的目录（backend → 项目根，最多找 4 层）
+        Path cur = Paths.get(System.getProperty("user.dir")).toAbsolutePath().normalize();
+        Path fallback = null;
+        for (int i = 0; i < 4 && cur != null; i++) {
+            Path candidate = cur.resolve(IMAGE_DIR_NAME);
+            if (fallback == null) {
+                fallback = candidate;
+            }
+            if (Files.isDirectory(candidate)) {
+                return candidate;
+            }
+            cur = cur.getParent();
+        }
+        // 3) 都没有就落到最高一层的候选（会被 localImages 自动创建）
+        return fallback;
+    }
 
     /** 列出项目文件夹里可用的图片文件名 */
     @GetMapping("/local-images")
     @RequireRole("ADMIN")
     public Map<String, Object> localImages() {
         Map<String, Object> response = new HashMap<>();
+        Path dir = localImageDir();
         try {
-            if (!Files.isDirectory(LOCAL_IMAGE_DIR)) {
-                Files.createDirectories(LOCAL_IMAGE_DIR);
+            if (!Files.isDirectory(dir)) {
+                Files.createDirectories(dir);
             }
             List<String> names;
-            try (Stream<Path> files = Files.list(LOCAL_IMAGE_DIR)) {
+            try (Stream<Path> files = Files.list(dir)) {
                 names = files
                         .filter(Files::isRegularFile)
                         .map(p -> p.getFileName().toString())
@@ -131,11 +167,12 @@ public class AnnouncementController {
             }
             response.put("status", "success");
             response.put("images", names);
-            response.put("dir", LOCAL_IMAGE_DIR.toString());
+            response.put("dir", dir.toString());
             return response;
         } catch (IOException e) {
             response.put("status", "fail");
             response.put("message", "读取项目文件夹失败：" + e.getMessage());
+            response.put("dir", dir.toString());
             return response;
         }
     }
@@ -152,8 +189,9 @@ public class AnnouncementController {
             response.put("message", "文件名不合法");
             return response;
         }
-        Path file = LOCAL_IMAGE_DIR.resolve(name).normalize();
-        if (!file.startsWith(LOCAL_IMAGE_DIR) || !Files.isRegularFile(file)) {
+        Path dir = localImageDir();
+        Path file = dir.resolve(name).normalize();
+        if (!file.startsWith(dir) || !Files.isRegularFile(file)) {
             response.put("status", "fail");
             response.put("message", "图片不存在");
             return response;

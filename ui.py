@@ -4,12 +4,13 @@
 """
 import io, json, os, subprocess, sys
 
-HDC = r"D:\sofeware\DevEco Studio\sdk\default\openharmony\toolchains\hdc.exe"
+HDC = r"D:\DevEco Studio\sdk\default\openharmony\toolchains\hdc.exe"
 # 机器上挂过不止一个 target（模拟器 + 残留的真机记录），不指定就报
 # "need connect-key"，而且 dump 会静默失败、留下上一次的旧 json 让人以为界面没变
 TARGET = "127.0.0.1:5555"
 TMP = "/data/local/tmp/ui.json"
-LOCAL = r"D:\fangke\campus\ui.json"
+# 临时文件落到脚本同目录，换电脑/换盘都不用改
+LOCAL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui.json")
 
 
 def dump():
